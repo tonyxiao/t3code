@@ -1,5 +1,14 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/unstable/reactivity";
 import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
+import {
+  formatFrontmatterDate,
+  frontmatterValuePreview,
+  type MarkdownFrontmatterEntry,
+  type MarkdownFrontmatter,
+  parseMarkdownFrontmatter,
+} from "@t3tools/client-runtime/markdown-frontmatter";
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -8,7 +17,16 @@ import {
   type NodeStyleOverrides,
   type PartialMarkdownTheme,
 } from "react-native-nitro-markdown";
-import { RefreshControl, ScrollView, Text as NativeText, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text as NativeText,
+  View,
+} from "react-native";
+
+import { SymbolView } from "../../components/AppSymbol";
 
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useFontFamily } from "../../lib/useFontFamily";
@@ -29,12 +47,181 @@ import {
   type NativeMarkdownTextStyle,
 } from "../../native/SelectableMarkdownText";
 import { resolveWorkspaceFilePath } from "./filePath";
+import { sourceHighlightAtom } from "./sourceHighlightingState";
 
 interface MarkdownPreviewStyles {
   readonly theme: PartialMarkdownTheme;
   readonly styles: NodeStyleOverrides;
   readonly renderers: CustomRenderers;
   readonly nativeTextStyle: NativeMarkdownTextStyle;
+}
+
+const frontmatterCodeFont = Platform.OS === "ios" ? "Menlo" : "monospace";
+
+function FrontmatterJson({ content }: { readonly content: string }) {
+  const { themeAppearance } = useAppearancePreferences();
+  const highlightAtom = useMemo(
+    () =>
+      sourceHighlightAtom({ path: "frontmatter.json", contents: content, theme: themeAppearance }),
+    [content, themeAppearance],
+  );
+  const result = useAtomValue(highlightAtom);
+  if (!AsyncResult.isSuccess(result)) return content;
+  const highlightedLines = [];
+  let offset = 0;
+  for (const line of result.value) {
+    const lineStart = offset;
+    const tokens = [];
+    for (const token of line) {
+      tokens.push(
+        <NativeText key={offset} style={{ color: token.color ?? undefined }}>
+          {token.content}
+        </NativeText>,
+      );
+      offset += token.content.length;
+    }
+    highlightedLines.push(
+      <NativeText key={lineStart}>
+        {tokens}
+        {offset < content.length ? "\n" : null}
+      </NativeText>,
+    );
+    offset += 1;
+  }
+  return highlightedLines;
+}
+
+function FrontmatterValue({
+  entry,
+  styles,
+}: {
+  readonly entry: MarkdownFrontmatterEntry;
+  readonly styles: MarkdownPreviewStyles;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const preview = frontmatterValuePreview(entry.value);
+  const value = !expanded && preview !== null ? preview : entry.value;
+  const date = entry.kind === "date" ? formatFrontmatterDate(entry.value) : null;
+  return (
+    <View>
+      {entry.kind === "link" ? (
+        <NativeText
+          accessibilityRole="link"
+          style={[styles.styles.text, { textDecorationLine: "underline" }]}
+          onPress={() => {
+            void tryOpenExternalUrl(entry.value, "markdown-link");
+          }}
+        >
+          {value}
+        </NativeText>
+      ) : (
+        <NativeText
+          selectable
+          style={[
+            styles.styles.text,
+            entry.kind === "json" ? { fontFamily: frontmatterCodeFont } : undefined,
+          ]}
+        >
+          {date ? (
+            <NativeText style={{ fontFamily: frontmatterCodeFont }}>{date.absolute}</NativeText>
+          ) : entry.kind === "json" ? (
+            <FrontmatterJson content={value} />
+          ) : (
+            value
+          )}
+          {date ? (
+            <NativeText className="text-muted-foreground"> ({date.relative})</NativeText>
+          ) : null}
+        </NativeText>
+      )}
+      {preview !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityLabel={`${expanded ? "Show less" : "Show more"} ${entry.key}`}
+          onPress={() => setExpanded((value) => !value)}
+          className="self-start py-2"
+        >
+          <NativeText className="text-sm text-primary underline">
+            {expanded ? "Show less" : "Show more"}
+          </NativeText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function FileFrontmatterPreview({
+  frontmatter,
+  styles,
+}: {
+  readonly frontmatter: MarkdownFrontmatter;
+  readonly styles: MarkdownPreviewStyles;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <View className="mb-6 overflow-hidden rounded-md border border-border">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Frontmatter"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        className="flex-row items-center gap-2 bg-muted/30 p-3"
+      >
+        <SymbolView
+          name={expanded ? "chevron.down" : "chevron.right"}
+          size={16}
+          tintColorClassName="accent-muted-foreground"
+        />
+        <NativeText
+          style={[styles.styles.text, { fontFamily: styles.nativeTextStyle.boldFontFamily }]}
+        >
+          Frontmatter
+        </NativeText>
+        {frontmatter.entries ? (
+          <NativeText className="ml-auto text-xs text-muted-foreground">
+            {frontmatter.entries.length} fields
+          </NativeText>
+        ) : null}
+      </Pressable>
+      {expanded ? (
+        <ScrollView
+          nestedScrollEnabled
+          style={{ maxHeight: 320 }}
+          className="border-t border-border"
+        >
+          {frontmatter.entries === null ? (
+            <NativeText
+              selectable
+              className="p-3"
+              style={[styles.styles.text, { fontFamily: frontmatterCodeFont }]}
+            >
+              {frontmatter.source}
+            </NativeText>
+          ) : (
+            frontmatter.entries.map((entry) => (
+              <View key={entry.key} className="flex-row border-b border-border last:border-b-0">
+                <View className="w-1/3 bg-muted/30 p-2">
+                  <NativeText
+                    selectable
+                    style={[
+                      styles.styles.text,
+                      { fontFamily: styles.nativeTextStyle.boldFontFamily },
+                    ]}
+                  >
+                    {entry.key}
+                  </NativeText>
+                </View>
+                <View className="min-w-0 flex-1 p-2">
+                  <FrontmatterValue entry={entry} styles={styles} />
+                </View>
+              </View>
+            ))
+          )}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
 }
 
 function useMarkdownPreviewStyles(renderImage?: MarkdownImageRenderer): MarkdownPreviewStyles {
@@ -199,6 +386,10 @@ export function FileMarkdownPreview(props: {
   readonly threadId: ThreadId | null;
   readonly onRefresh?: () => Promise<void> | void;
 }) {
+  const { body, frontmatter } = useMemo(
+    () => parseMarkdownFrontmatter(props.markdown),
+    [props.markdown],
+  );
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const handlePullToRefresh = useCallback(async () => {
     if (!props.onRefresh) {
@@ -264,9 +455,16 @@ export function FileMarkdownPreview(props: {
       }
     >
       <View className="mx-auto w-full max-w-[760px]">
+        {frontmatter && (frontmatter.entries === null || frontmatter.entries.length > 0) ? (
+          <FileFrontmatterPreview
+            key={props.relativePath}
+            frontmatter={frontmatter}
+            styles={styles}
+          />
+        ) : null}
         {hasNativeSelectableMarkdownText() ? (
           <SelectableMarkdownText
-            markdown={props.markdown}
+            markdown={body}
             onLinkPress={onLinkPress}
             renderImage={renderImage}
             textStyle={styles.nativeTextStyle}
@@ -278,7 +476,7 @@ export function FileMarkdownPreview(props: {
             styles={styles.styles}
             theme={styles.theme}
           >
-            {props.markdown}
+            {body}
           </Markdown>
         )}
       </View>
