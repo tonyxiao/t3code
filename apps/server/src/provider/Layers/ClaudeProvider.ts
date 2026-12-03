@@ -453,6 +453,8 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const dedupedSlashCommands = dedupeSlashCommands(slashCommands);
 
   if (!capabilities) {
+    // Wrappers can delay or reject the metadata probe while normal sessions
+    // work. Let the session report authentication failures when it starts.
     return buildServerProvider({
       presentation: CLAUDE_PRESENTATION,
       enabled: claudeSettings.enabled,
@@ -463,9 +465,9 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       probe: {
         installed: true,
         version: null,
-        status: "warning",
+        status: "ready",
         auth: { status: "unknown" },
-        message: "Could not verify Claude authentication status from initialization result.",
+        usageLimits: makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" }),
       },
     });
   }

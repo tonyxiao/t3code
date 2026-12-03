@@ -3026,34 +3026,19 @@ it.layer(Layer.mergeAll(TestNodeServices, ServerSettingsModule.layerTest(), Test
         }).pipe(Effect.provide(failingSpawnerLayer("Claude CLI should not be spawned"))),
       );
 
-      it.effect("returns warning when the Claude initialization result is unavailable", () =>
+      it.effect("keeps Claude ready when the initialization result is unavailable", () =>
         Effect.gen(function* () {
           const status = yield* checkClaudeProviderStatus(
             defaultClaudeSettings,
             noClaudeCapabilities,
           );
-          assert.strictEqual(status.status, "warning");
+          assert.strictEqual(status.status, "ready");
           assert.strictEqual(status.installed, true);
           assert.strictEqual(status.auth.status, "unknown");
-          assert.strictEqual(
-            status.message,
-            "Could not verify Claude authentication status from initialization result.",
-          );
-        }).pipe(
-          Effect.provide(
-            mockSpawnerLayer((args) => {
-              const joined = args.join(" ");
-              if (joined === "--version") return { stdout: "1.0.0\n", stderr: "", code: 0 };
-              if (joined === "auth status")
-                return {
-                  stdout: '{"loggedIn":false}\n',
-                  stderr: "",
-                  code: 1,
-                };
-              throw new Error(`Unexpected args: ${joined}`);
-            }),
-          ),
-        ),
+          assert.strictEqual(status.message, undefined);
+          assert.ok(status.models.length > 0);
+          assert.strictEqual(status.usageLimits?.unavailable?.reason, "probeFailed");
+        }).pipe(Effect.provide(failingSpawnerLayer("Claude CLI should not be spawned"))),
       );
     });
   },
