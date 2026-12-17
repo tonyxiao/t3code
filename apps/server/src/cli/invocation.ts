@@ -5,6 +5,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import type { ServerInstallation } from "@t3tools/contracts/environment";
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 
@@ -15,7 +16,7 @@ import {
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
 
-const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/t3$/;
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime-v2\/versions\/[^/]+\/t3$/;
 const MAX_SYMLINK_HOPS = 40;
 
 /** Follows a chain of links to the one that points into a runtime/versions dir, like the kernel would. */
@@ -116,7 +117,10 @@ export const resolveServerInstallation = Effect.gen(function* () {
     const isLink = yield* fs.readLink(launchedAs).pipe(Effect.isSuccess);
     const found = isLink
       ? yield* followLauncherSymlinks(launchedAs)
-      : yield* findLauncherScript(launchedAs, path.join(runtime[1] || "/", "runtime/versions"));
+      : yield* findLauncherScript(
+          launchedAs,
+          path.join(runtime[1] || "/", forkV2State.managedRuntime, "versions"),
+        );
     if (found === undefined) return null;
     const { launcher, target } = found;
     // Keep the home as the launcher spells it; `t3 update` only repoints launchers into that spelling.

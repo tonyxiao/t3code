@@ -1,6 +1,6 @@
 # Threads from older T3 Code versions
 
-On your first V2 launch, T3 Code automatically copies your V1 database (`state.sqlite`) to `statev2.sqlite` in the same data directory and migrates it. V1 and V2 stay independent afterward (changes in one do not sync to the other), while settings, attachments, and workspace files remain shared.
+On your first V2 launch, T3 Code automatically copies your V1 database (`state.sqlite`) to `statev2.sqlite` in the same data directory and migrates it. V1 and V2 stay independent afterward (changes in one do not sync to the other), while attachments and workspace files remain shared. The fork copies V1 settings and keybindings into separate V2 files on first use. Connections paired to V1 need to pair to V2 separately.
 
 ## What migrates
 

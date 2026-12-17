@@ -295,9 +295,9 @@ export const runningLauncherVersion = Effect.gen(function* () {
   const image = images.stdout
     .split(/^f/m)
     .map((file) => ({ ino: /^i(\d+)$/m.exec(file)?.[1], name: /^n(.*)$/m.exec(file)?.[1] }))
-    .find(({ name }) => name && /\/runtime\/(?:versions\/[^/]+|launcher)\/t3$/.test(name));
+    .find(({ name }) => name && /\/runtime-v2\/(?:versions\/[^/]+|launcher)\/t3$/.test(name));
   const program = image?.name ?? launchedAs;
-  if (!program.endsWith("/runtime/launcher/t3")) return versionOf(program);
+  if (!program.endsWith("/runtime-v2/launcher/t3")) return versionOf(program);
 
   const probe = yield* runner.run({
     command: program,

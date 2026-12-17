@@ -11,16 +11,23 @@ import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 export const makeIsServerInternalPath = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const path = yield* Path.Path;
+  const legacySecretsDir = path.join(config.stateDir, "secrets");
   // Native realpath returns the on-disk letter case.
   const realPath = (value: string) =>
     Effect.promise(() => NodeFSP.realpath(value).catch(() => path.resolve(value)));
   return Effect.fn("ServerInternalPaths.isServerInternalPath")(function* (filePath: string) {
-    const [file, stateDir, secretsDir] = yield* Effect.all(
-      [realPath(filePath), realPath(config.stateDir), realPath(config.secretsDir)],
+    const [file, stateDir, secretsDir, v1SecretsDir] = yield* Effect.all(
+      [
+        realPath(filePath),
+        realPath(config.stateDir),
+        realPath(config.secretsDir),
+        realPath(legacySecretsDir),
+      ],
       { concurrency: "unbounded" },
     );
     return (
       isWithinRoot(path, file, secretsDir) ||
+      isWithinRoot(path, file, v1SecretsDir) ||
       (path.dirname(file) === stateDir && path.basename(file).includes(".sqlite")) ||
       // macOS does not resolve `/dev/fd/N` to the open file's path.
       isWithinRoot(path, file, "/dev/fd")

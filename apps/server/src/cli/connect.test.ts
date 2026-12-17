@@ -90,14 +90,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           port: address.port,
         });
         yield* persistServerRuntimeState({
-          path: `${baseDir}/userdata/server-runtime.json`,
+          path: `${baseDir}/userdata/server-runtime-v2.json`,
           state: { ...state, pid: recordedPid },
         });
         if (command === "status") {
           // Status asks the server for reachability only for a managed link.
-          yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
+          yield* fs.makeDirectory(`${baseDir}/userdata/secrets-v2`, { recursive: true });
           yield* fs.writeFileString(
-            `${baseDir}/userdata/secrets/${CLOUD_CLI_DESIRED_LINK_SECRET}.bin`,
+            `${baseDir}/userdata/secrets-v2/${CLOUD_CLI_DESIRED_LINK_SECRET}.bin`,
             "managed",
           );
         }

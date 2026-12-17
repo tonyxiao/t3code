@@ -100,9 +100,9 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       ).toBe("sudo /opt/t3/t3 browser setup");
 
       // The POSIX install script execs the versioned runtime instead of symlinking it.
-      const runtime = path.join(home, "data/runtime/versions/1.0.0/t3");
-      const otherRuntime = path.join(home, "data/runtime/versions/0.9.0/t3");
-      const runtimeAlias = path.join(home, ".t3/runtime/versions/1.0.0/t3");
+      const runtime = path.join(home, "data/runtime-v2/versions/1.0.0/t3");
+      const otherRuntime = path.join(home, "data/runtime-v2/versions/0.9.0/t3");
+      const runtimeAlias = path.join(home, ".t3/runtime-v2/versions/1.0.0/t3");
       const installBin = path.join(home, "install-bin");
       yield* fs.makeDirectory(path.dirname(runtime), { recursive: true });
       yield* fs.makeDirectory(path.dirname(otherRuntime), { recursive: true });
@@ -142,8 +142,8 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       yield* fs.symlink(npmLauncher, path.join(prefix, "bin/t3"));
       expect(
         yield* rootCommand({
-          node: "/home/theo/.t3/runtime/versions/1.0.0/t3",
-          entry: "/home/theo/.t3/runtime/versions/1.0.0/t3",
+          node: "/home/theo/.t3/runtime-v2/versions/1.0.0/t3",
+          entry: "/home/theo/.t3/runtime-v2/versions/1.0.0/t3",
           executable: true,
           path: path.join(prefix, "bin"),
           env: { T3CODE_NPM_LAUNCHER_PATH: npmLauncher },
@@ -163,7 +163,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped();
-      const executable = path.join(root, ".t3/runtime/versions/1.0.0/t3");
+      const executable = path.join(root, ".t3/runtime-v2/versions/1.0.0/t3");
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
       yield* fs.writeFileString(executable, "");
       for (const [relative, kind] of [
@@ -198,7 +198,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped();
+      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       const prefix = path.join(root, "bunx-tools");
       const packageRoot = path.join(prefix, "lib/node_modules/t3");
       const entry = path.join(packageRoot, "dist/bin.mjs");
@@ -231,7 +231,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       const path = yield* Path.Path;
       const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       // The install script's launcher names ~/.t3, which here links to a home elsewhere.
-      const executable = path.join(root, "data/t3/runtime/versions/1.0.0/t3");
+      const executable = path.join(root, "data/t3/runtime-v2/versions/1.0.0/t3");
       const launcher = path.join(root, "bin/t3");
       const copy = path.join(root, "bin/t3-copy");
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
@@ -239,7 +239,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       yield* fs.writeFileString(executable, "", { mode: 0o755 });
       yield* fs.writeFileString(copy, "", { mode: 0o755 });
       yield* fs.symlink(path.join(root, "data/t3"), path.join(root, ".t3"));
-      yield* fs.symlink(path.join(root, ".t3/runtime/versions/1.0.0/t3"), launcher);
+      yield* fs.symlink(path.join(root, ".t3/runtime-v2/versions/1.0.0/t3"), launcher);
       // Earlier PATH entries hold a directory and a non-executable file named t3.
       yield* fs.makeDirectory(path.join(root, "shadow-dir/t3"), { recursive: true });
       yield* fs.makeDirectory(path.join(root, "shadow-file"));
@@ -265,7 +265,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       yield* fs.remove(launcher);
       yield* fs.writeFileString(
         launcher,
-        posixLauncherScript(path.join(root, ".t3/runtime/versions/1.0.0/t3")),
+        posixLauncherScript(path.join(root, ".t3/runtime-v2/versions/1.0.0/t3")),
         { mode: 0o755 },
       );
       expect(yield* resolve(executable, path.join(root, "bin"))).toEqual({
@@ -282,7 +282,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       const path = yield* Path.Path;
       const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       const baseDir = path.join(root, ".t3");
-      const executable = path.join(root, "data/t3/runtime/versions/1.0.0/t3");
+      const executable = path.join(root, "data/t3/runtime-v2/versions/1.0.0/t3");
       const launcher = path.join(root, "real/bin/t3");
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
       yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
@@ -291,7 +291,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       yield* fs.writeFileString(executable, "", { mode: 0o755 });
       yield* fs.symlink(path.join(root, "data/t3"), baseDir);
       // `..` in a relative target counts from the link's real directory, not the one PATH named.
-      yield* fs.symlink("../../.t3/runtime/versions/1.0.0/t3", launcher);
+      yield* fs.symlink("../../.t3/runtime-v2/versions/1.0.0/t3", launcher);
       yield* fs.symlink(path.dirname(launcher), path.join(root, "bin"));
       yield* fs.symlink("../bin/t3", path.join(root, "alias/t3"));
       yield* fs.symlink("b", path.join(root, "loop/a"));

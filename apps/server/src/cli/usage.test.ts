@@ -285,7 +285,7 @@ const setupServer = Effect.fn(function* (streamConfig: boolean | "empty" | "fail
   const stateDir = path.join(baseDir, "userdata");
   yield* fs.makeDirectory(stateDir, { recursive: true });
   yield* fs.writeFileString(
-    path.join(stateDir, "server-runtime.json"),
+    path.join(stateDir, "server-runtime-v2.json"),
     encodeJson({
       version: 1,
       pid: process.pid,

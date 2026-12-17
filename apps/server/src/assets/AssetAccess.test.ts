@@ -745,6 +745,10 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       const stateFile = path.join(config.secretsDir, "example.bin");
       yield* fs.makeDirectory(config.secretsDir, { recursive: true });
       yield* fs.writeFile(stateFile, new Uint8Array(32).fill(7));
+      const legacySecretsDir = path.join(config.stateDir, "secrets");
+      const legacyStateFile = path.join(legacySecretsDir, "example.bin");
+      yield* fs.makeDirectory(legacySecretsDir);
+      yield* fs.writeFile(legacyStateFile, new Uint8Array(32).fill(8));
       yield* fs.writeFileString(config.dbPath, "SQLite format 3");
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-state-" });
       const alias = path.join(root, "alias");
@@ -752,11 +756,12 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       const threadId = ThreadId.make("thread-1");
       for (const resource of [
         { _tag: "media-file", threadId, path: stateFile, disposition: "attachment" },
+        { _tag: "media-file", threadId, path: legacyStateFile, disposition: "attachment" },
         { _tag: "media-file", threadId, path: alias, disposition: "attachment" },
         {
           _tag: "media-file",
           threadId,
-          path: path.join(config.secretsDir, "..", "secrets", "example.bin"),
+          path: path.join(config.secretsDir, "..", "secrets-v2", "example.bin"),
           disposition: "attachment",
         },
         { _tag: "media-file", threadId, path: config.dbPath },
@@ -1276,7 +1281,10 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-deep-" });
-      const directory = path.join(root, ...Array.from({ length: 16 }, () => "d".repeat(200)));
+      // macOS caps paths at 1024 bytes. JSON escapes expand each control character to six bytes in the signed token.
+      const segment =
+        (yield* HostProcess.Platform) === "darwin" ? "\u0001".repeat(34) : "d".repeat(200);
+      const directory = path.join(root, ...Array.from({ length: 16 }, () => segment));
       yield* fileSystem.makeDirectory(directory, { recursive: true });
       const filePath = path.join(directory, "diagram.png");
       yield* fileSystem.writeFileString(filePath, "png bytes");
@@ -1284,6 +1292,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         resource: { _tag: "workspace-file", threadId: "thread-1", path: filePath },
       });
       const result = yield* issueAssetUrl({ ...input, workspaceRoot: root });
+      expect(result.relativeUrl.length).toBeGreaterThan(4096);
       yield* decodeCreateUrlResult(result);
     }).pipe(Effect.provide(layerTest)),
   );

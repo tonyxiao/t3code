@@ -428,10 +428,10 @@ it.effect.each(["Turn off and open", "Quit"])(
       const stateDir = path.join(baseDir, "userdata");
       yield* fs.makeDirectory(stateDir);
       yield* fs.writeFileString(
-        path.join(stateDir, "server-runtime.json"),
+        path.join(stateDir, "server-runtime-v2.json"),
         JSON.stringify({ pid: process.pid, port: 3773, serviceManaged: true }),
       );
-      const lock = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
+      const lock = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner-v2.sqlite"));
       yield* Effect.addFinalizer(() => Effect.sync(() => lock.close()));
       lock.exec("BEGIN EXCLUSIVE;");
 

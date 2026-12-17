@@ -37,7 +37,7 @@ const runCli = (args: ReadonlyArray<string>) =>
 
 const makeBaseDir = () => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3code-theme-cli-"));
 
-const settingsPathFor = (baseDir: string) => NodePath.join(baseDir, "userdata", "settings.json");
+const settingsPathFor = (baseDir: string) => NodePath.join(baseDir, "userdata", "settings-v2.json");
 
 const NIGHTFALL_THEME_JSON = `${JSON.stringify({
   name: "Nightfall",
@@ -187,7 +187,7 @@ describe("t3 theme", () => {
       const baseDir = makeBaseDir();
       writeSettings(baseDir, { existing: true });
       const settingsPath = settingsPathFor(baseDir);
-      const lockfilePath = NodePath.join(baseDir, "userdata", ".settings.json.lock");
+      const lockfilePath = NodePath.join(baseDir, "userdata", ".settings-v2.json.lock");
       const linkedDir = NodePath.join(baseDir, "linked");
       NodeFS.symlinkSync(
         NodePath.dirname(settingsPath),
@@ -204,7 +204,10 @@ describe("t3 theme", () => {
           ),
       });
 
-      for (const path of [settingsPath, NodePath.join(linkedDir, "settings.json")]) {
+      for (const path of [
+        settingsPath,
+        NodePath.join(linkedDir, NodePath.basename(settingsPath)),
+      ]) {
         yield* updateSettingsFile(path, (settings) => settings).pipe(
           Effect.provideService(FileSystem.FileSystem, observedFs),
         );

@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 // The DOM lib types the function this scenario runs in the page.
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -20,7 +21,7 @@ const scenarioServerPid = Effect.gen(function* () {
   const path = yield* Path.Path;
   const runtime = yield* Effect.firstSuccessOf(
     ["userdata", "dev"].map((dir) =>
-      fs.readFileString(path.join(T3_HOME, dir, "server-runtime.json")),
+      fs.readFileString(path.join(T3_HOME, dir, forkV2State.runtimeRecord)),
     ),
   );
   const { pid } = yield* decodeRuntime(runtime);

@@ -152,7 +152,7 @@ it.effect("doctor distinguishes missing, unreadable and invalid settings files",
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-doctor-settings-" });
     const stateDir = path.join(baseDir, "userdata");
-    const settingsPath = path.join(stateDir, "settings.json");
+    const settingsPath = path.join(stateDir, "settings-v2.json");
     yield* fs.makeDirectory(stateDir, { recursive: true });
     yield* SqlClient.SqlClient.pipe(
       Effect.flatMap((sql) => sql`CREATE TABLE fixture (id INTEGER)`),
@@ -206,7 +206,7 @@ it.effect(
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-doctor-" });
-      const serverRuntimeStatePath = path.join(stateDir, "server-runtime.json");
+      const serverRuntimeStatePath = path.join(stateDir, "server-runtime-v2.json");
       const dbPath = path.join(stateDir, "statev2.sqlite");
       yield* fs.writeFileString(dbPath, "");
       const file = yield* fs.stat(dbPath);
@@ -302,7 +302,7 @@ it.effect(
       const refused = yield* runDoctor(
         {
           dbPath,
-          serverRuntimeStatePath: path.join(stateDir, "server-runtime.json"),
+          serverRuntimeStatePath: path.join(stateDir, "server-runtime-v2.json"),
         },
         { fix: true, dryRun: false, interactive: false },
       ).pipe(

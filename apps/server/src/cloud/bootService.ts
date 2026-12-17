@@ -1,4 +1,5 @@
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -66,11 +67,11 @@ export {
   serviceUnitProgramOf as bootServiceProgramOf,
 } from "./serviceProtocol.ts";
 
-const BOOT_SERVICE_NAME = "t3code";
+const BOOT_SERVICE_NAME = "t3code-v2";
 export const BOOT_SERVICE_UNIT_FILE = `${BOOT_SERVICE_NAME}.service`;
 // `.service` suffix keeps the label distinct from the desktop app's bundle id
 // (com.t3tools.t3code), so launchd and TCC records never collide.
-export const BOOT_SERVICE_LAUNCHD_LABEL = "com.t3tools.t3code.service";
+export const BOOT_SERVICE_LAUNCHD_LABEL = "com.tonyxiao.txcode.v2.service";
 export const BOOT_SERVICE_PLIST_FILE = `${BOOT_SERVICE_LAUNCHD_LABEL}.plist`;
 export const BOOT_SERVICE_LOG_FILE = "boot-service.log";
 
@@ -820,7 +821,7 @@ export function formatBootServiceProblem(
     case "service-disabled":
       return `The service is not enabled to start automatically. Run \`${commands.install}\` to repair it.`;
     case "service-stopped":
-      return `The service is not running. Check the service log (on Linux, also \`systemctl --user status t3code.service\`), then run \`${commands.install}\`.`;
+      return `The service is not running. Check the service log (on Linux, also \`systemctl --user status ${BOOT_SERVICE_UNIT_FILE}\`), then run \`${commands.install}\`.`;
     case "restart-pending":
       return `A newer version is installed but the service is still running the previous one. Run \`${commands.restart}\` to switch.`;
   }
@@ -1254,8 +1255,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   };
   let systemdUnitDir = platform === "linux" ? yield* readSystemdUnitDirectory(runner) : undefined;
   let { manager: detectedManager, unitPath, plan, launcherPaths } = resolveTarget(systemdUnitDir);
-  const statePath = path.join(input.baseDir, "runtime", SERVICE_STATE_FILE);
-  const restartPendingPath = path.join(input.baseDir, "runtime", SERVICE_RESTART_PENDING_FILE);
+  const statePath = path.join(input.baseDir, forkV2State.managedRuntime, SERVICE_STATE_FILE);
+  const restartPendingPath = path.join(
+    input.baseDir,
+    forkV2State.managedRuntime,
+    SERVICE_RESTART_PENDING_FILE,
+  );
   const isThisHome = (dir: string) =>
     Effect.zipWith(canonicalPath(dir), canonicalPath(input.baseDir), (a, b) => a === b);
   const otherBaseDirOf = (unit: string) => {
@@ -1495,7 +1500,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
 
   // Reuse the desktop marker so already released servers recognize the restart.
-  const restartMarker = path.join(input.baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
+  const restartMarker = path.join(
+    input.baseDir,
+    forkV2State.managedRuntime,
+    DESKTOP_UPDATE_RESTART_MARKER_FILE,
+  );
   const markRestart = fs.writeFileString(restartMarker, "", { mode: 0o600 }).pipe(
     Effect.as(true),
     Effect.catch((error) =>
@@ -1523,7 +1532,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     run: typeof runSteps = runSteps,
   ) {
     const domainTarget = `gui/${uid}`;
-    const runtimeDir = path.join(input.baseDir, "runtime");
+    const runtimeDir = path.join(input.baseDir, forkV2State.managedRuntime);
     const id = (yield* Random.nextIntBetween(0, 0xffffffff)).toString(16).padStart(8, "0");
     const label = `${BOOT_SERVICE_LAUNCHD_LABEL}.handoff.${id}`;
     const plistPath = path.join(runtimeDir, `.handoff-${id}.plist`);
