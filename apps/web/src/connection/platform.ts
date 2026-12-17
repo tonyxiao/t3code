@@ -42,6 +42,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
@@ -58,6 +59,7 @@ import {
   type PrimaryEnvironmentTarget,
 } from "../environments/primary/target";
 import { clearComposerDraftsEnvironment } from "../composerDraftStore";
+import { canUseOfflineMessageOutbox, offlineMessageOutbox } from "../offlineMessageOutbox";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { randomUUID } from "../lib/utils";
@@ -916,6 +918,11 @@ const layerPlatformConnectionSource = Layer.effect(
   }),
 );
 
+class OfflineMessageCleanupError extends Schema.TaggedError<OfflineMessageCleanupError>()(
+  "OfflineMessageCleanupError",
+  { cause: Schema.Unknown },
+) {}
+
 const layerEnvironmentOwnedDataCleanup = Layer.succeed(
   Persistence.EnvironmentOwnedDataCleanup,
   Persistence.EnvironmentOwnedDataCleanup.of({
@@ -926,6 +933,22 @@ const layerEnvironmentOwnedDataCleanup = Layer.succeed(
       }).pipe(
         Effect.andThen(
           Effect.ignore(browserThreadTriageOutboxStore.clearEnvironment(environmentId)),
+        ),
+        Effect.andThen(
+          Effect.tryPromise({
+            try: async () => {
+              if (canUseOfflineMessageOutbox()) {
+                await offlineMessageOutbox.clearEnvironment(environmentId);
+              }
+            },
+            catch: (cause) => new OfflineMessageCleanupError({ cause }),
+          }).pipe(
+            Effect.catch(() =>
+              Effect.logWarning("Could not clear the offline message queue.", {
+                environmentId,
+              }),
+            ),
+          ),
         ),
       );
     }),

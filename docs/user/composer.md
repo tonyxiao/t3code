@@ -51,7 +51,9 @@ Shortcuts while a turn is running:
 
 Slash commands (such as `/compact` or `/context`) wait for the current turn to finish rather than steering into it. [Goal](#goals) commands are the exception.
 
-## Queue messages offline on mobile
+## Queue messages offline
+
+On web and desktop, **Send when connected** saves a text follow-up in an existing thread while its machine is disconnected. The messages wait in that browser or desktop app and survive a reload. Copy or discard a message from the list above the composer. Attachments, slash commands, replies to agent requests, and changes to the thread's settings need a connection.
 
 Mobile keeps local copies of draft attachments so you can preview them and queue messages offline. Uploads resume on reconnect, and drafts/queued messages survive app restarts and T3 Connect sign-out (restored when signing back into the same account).
 

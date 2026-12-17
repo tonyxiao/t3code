@@ -62,6 +62,7 @@ import {
   syncDocumentWindowControlsOverlayClass,
 } from "./lib/windowControlsOverlay";
 import { isLocalEnvironmentDisabled } from "./localEnvironment";
+import { startOfflineMessageDelivery } from "./offlineMessageDelivery";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
 import { useThreadPopoutStore } from "./threadPopoutStore";
@@ -323,6 +324,7 @@ export function startAppServices(): AppRouter {
   startClientErrorReporting();
   startEnvironmentThemeRepaint();
   startThemeBackground();
+  startOfflineMessageDelivery();
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
   startModelPreferencesMigration();

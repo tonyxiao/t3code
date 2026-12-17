@@ -110,6 +110,8 @@ import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
+import { OfflineMessages } from "./chat/OfflineMessages";
+import { canUseOfflineMessageOutbox } from "../offlineMessageOutbox";
 import {
   cancelHeldComposerSend,
   countPreparingComposerImages,
@@ -3658,7 +3660,32 @@ export default function ChatView(props: ChatViewProps) {
     scrollToEnd,
     setThreadError,
   });
-  const { onSend, captureDetachedSend } = useComposerSend({
+  const canQueueOfflineThread =
+    canUseOfflineMessageOutbox() &&
+    activeEnvironmentUnavailable &&
+    canOperateThread &&
+    routeKind === "server" &&
+    serverThread !== null &&
+    threadHasStarted(serverThread) &&
+    serverThread.archivedAt === null &&
+    serverThread.deletedAt === null &&
+    (serverThread.handoff === null || serverThread.handoff.state === "failed") &&
+    !serverThread.hasPendingApprovals &&
+    !serverThread.hasPendingUserInput &&
+    pendingApprovals.length === 0 &&
+    pendingUserInputs.length === 0 &&
+    !queuedRunEdit.isEditing &&
+    !isProviderSubagent &&
+    activeProject !== null &&
+    missingWorkspace === null &&
+    !localCheckoutBranchMismatch &&
+    activeThreadBranch === serverThread.branch &&
+    runtimeMode === serverThread.runtimeMode &&
+    !freshSessionArmed &&
+    (resumeCompactionTokens === null || keepFullHistory) &&
+    !worktreeSetupBlocksSend &&
+    projectCloneSendBlockReason === null;
+  const { onSend, onQueueOfflineMessage, captureDetachedSend } = useComposerSend({
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -3695,6 +3722,7 @@ export default function ChatView(props: ChatViewProps) {
     isRevertingCheckpoint,
     threadDetailLoading,
     activeEnvironmentUnavailable,
+    canQueueOfflineThread,
     isSendBusy,
     sendQueuesBehindSetup,
     isDraftHeroState,
@@ -4500,6 +4528,12 @@ export default function ChatView(props: ChatViewProps) {
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}
                     />
+                    {isServerThread && activeThreadRef ? (
+                      <OfflineMessages
+                        thread={activeThreadRef}
+                        disconnected={activeEnvironmentUnavailable}
+                      />
+                    ) : null}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
@@ -4538,6 +4572,9 @@ export default function ChatView(props: ChatViewProps) {
                               <ChatComposer
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
+                                onQueueOfflineMessage={
+                                  canQueueOfflineThread ? onQueueOfflineMessage : undefined
+                                }
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
