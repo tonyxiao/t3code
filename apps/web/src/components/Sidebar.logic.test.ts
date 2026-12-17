@@ -602,6 +602,32 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("can unpin into Last action time without changing the saved Active order", () => {
+      const planDrop = (activeKey: string, activeSection: "pinned" | "active", overId: string) =>
+        planSidebarThreadDrop({
+          activeKey,
+          activeSection,
+          sortActiveByLastAction: true,
+          target: resolveSidebarDropTarget(items, activeKey, overId)!,
+          pinnedOrder: ["p1"],
+          pinnedKeysById: new Map(),
+          activeOrder: ["a1", "a2"],
+          activeKeysById: new Map([
+            ["a1", "a"],
+            ["a2", "b"],
+          ]),
+          reorderableKeys: new Set(["p1", "a1", "a2"]),
+        });
+
+      expect(planDrop("a1", "active", "a2")).toEqual({ kind: "none" });
+      expect(planDrop("p1", "pinned", "a2")).toMatchObject({
+        kind: "move-active",
+        unpin: true,
+        order: null,
+        assignments: [],
+      });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",

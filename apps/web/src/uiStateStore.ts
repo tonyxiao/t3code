@@ -31,6 +31,9 @@ export interface PersistedUiState {
   defaultAdvertisedEndpointKey?: string | null;
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
+  sidebarEnvironmentScopeIds?: string[];
+  sidebarEnvironmentScopeMode?: "include" | "exclude";
+  sidebarThreadSortOrder?: string;
   sidebarExcludedEnvironmentIds?: string[];
   pullRequestMergeMethod?: string;
 }
@@ -39,6 +42,8 @@ export interface UiProjectState {
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
+  sidebarIncludedEnvironmentIds: EnvironmentId[];
+  sidebarSortByLastAction: boolean;
   sidebarExcludedEnvironmentIds: EnvironmentId[];
 }
 
@@ -61,6 +66,8 @@ const initialState: UiState = {
   projectExpandedById: {},
   projectOrder: [],
   sidebarProjectScopeKeys: [],
+  sidebarIncludedEnvironmentIds: [],
+  sidebarSortByLastAction: false,
   sidebarExcludedEnvironmentIds: [],
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
@@ -147,9 +154,15 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     projectOrder,
     threadLastVisitedAtById: sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
     defaultAdvertisedEndpointKey: sanitizeOptionalKey(parsed.defaultAdvertisedEndpointKey),
-    sidebarExcludedEnvironmentIds: sanitizeStringArray(parsed.sidebarExcludedEnvironmentIds).filter(
-      isEnvironmentId,
-    ),
+    sidebarSortByLastAction: parsed.sidebarThreadSortOrder === "updated_at",
+    sidebarIncludedEnvironmentIds:
+      parsed.sidebarEnvironmentScopeMode === "include"
+        ? sanitizeStringArray(parsed.sidebarEnvironmentScopeIds).filter(isEnvironmentId)
+        : [],
+    sidebarExcludedEnvironmentIds: sanitizeStringArray(
+      parsed.sidebarExcludedEnvironmentIds ??
+        (parsed.sidebarEnvironmentScopeMode === "exclude" ? parsed.sidebarEnvironmentScopeIds : []),
+    ).filter(isEnvironmentId),
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
     ),
@@ -222,6 +235,13 @@ export function persistState(state: UiState): boolean {
         threadLastVisitedAtById: state.threadLastVisitedAtById,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
         sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
+        sidebarThreadSortOrder: state.sidebarSortByLastAction ? "updated_at" : "created_at",
+        ...(state.sidebarIncludedEnvironmentIds.length
+          ? {
+              sidebarEnvironmentScopeMode: "include",
+              sidebarEnvironmentScopeIds: state.sidebarIncludedEnvironmentIds,
+            }
+          : {}),
         sidebarExcludedEnvironmentIds: state.sidebarExcludedEnvironmentIds,
         // Older clients read only this field.
         sidebarProjectScopeKey:
@@ -391,6 +411,7 @@ interface UiStateStore extends UiState {
   markThreadVisited: (threadId: string, visitedAt: string) => void;
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
+  setSidebarSortByLastAction: (enabled: boolean) => void;
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
@@ -446,6 +467,7 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
     }),
   setDefaultAdvertisedEndpointKey: (key) =>
     set((state) => setDefaultAdvertisedEndpointKey(state, key)),
+  setSidebarSortByLastAction: (sidebarSortByLastAction) => set({ sidebarSortByLastAction }),
   setSidebarProjectScopeKeys: (projectKeys) =>
     set((state) => setSidebarProjectScopeKeys(state, projectKeys)),
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
@@ -463,6 +485,12 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.projectOrder !== previous.projectOrder) {
     pendingPreferences.projectOrder = state.projectOrder;
+  }
+  if (state.sidebarSortByLastAction !== previous.sidebarSortByLastAction) {
+    pendingPreferences.sidebarSortByLastAction = state.sidebarSortByLastAction;
+  }
+  if (state.sidebarIncludedEnvironmentIds !== previous.sidebarIncludedEnvironmentIds) {
+    pendingPreferences.sidebarIncludedEnvironmentIds = state.sidebarIncludedEnvironmentIds;
   }
   if (state.sidebarExcludedEnvironmentIds !== previous.sidebarExcludedEnvironmentIds) {
     pendingPreferences.sidebarExcludedEnvironmentIds = state.sidebarExcludedEnvironmentIds;

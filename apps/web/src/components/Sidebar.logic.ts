@@ -450,7 +450,7 @@ type SidebarThreadDropPlan =
     }
   | {
       readonly kind: "move-active";
-      readonly order: readonly string[];
+      readonly order: readonly string[] | null;
       readonly assignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>;
       readonly unpin: boolean;
       readonly unsettle: boolean;
@@ -570,6 +570,7 @@ export function planSidebarThreadDrop(input: {
   readonly activeSection: SidebarSection;
   readonly activePinned?: boolean;
   readonly activeSettled?: boolean;
+  readonly sortActiveByLastAction?: boolean;
   readonly supportsSettlement?: boolean;
   readonly target: Pick<
     SidebarDropTarget,
@@ -704,6 +705,20 @@ export function planSidebarThreadDrop(input: {
   };
   switch (target.section) {
     case "active": {
+      if (input.sortActiveByLastAction) {
+        const snoozed = activeSection === "snoozed";
+        if (!writable.has(activeKey) || (!activePinned && !activeSettled && !snoozed)) {
+          return { kind: "none" };
+        }
+        return {
+          kind: "move-active",
+          order: null,
+          assignments: [],
+          unpin: activePinned,
+          unsettle: activeSettled,
+          unsnooze: snoozed,
+        };
+      }
       const order = target.activeOrder;
       if (
         activeSection === "active" &&

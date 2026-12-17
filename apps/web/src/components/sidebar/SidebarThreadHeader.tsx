@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -10,6 +10,14 @@ import {
 import { useStore } from "zustand";
 
 import { cn } from "~/lib/utils";
+import {
+  Menu,
+  MenuTrigger,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+} from "../ui/menu";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -21,6 +29,8 @@ import {
 } from "./SidebarSearchResults";
 
 export interface SidebarThreadHeaderProps {
+  sortByLastAction: boolean;
+  onSortByLastActionChange: (enabled: boolean) => void;
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
@@ -40,6 +50,8 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
+  sortByLastAction,
+  onSortByLastActionChange,
   hasProjects,
   projectScope,
   onNewThread,
@@ -94,6 +106,37 @@ export function SidebarThreadHeader({
       </div>
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
+        <Menu modal={false}>
+          <MenuTrigger
+            render={
+              <SidebarHeaderIconButton
+                label={sortByLastAction ? gt`Sort threads: Last action time` : gt`Sort threads`}
+                marked={sortByLastAction}
+              />
+            }
+          >
+            <ArrowDownWideNarrowIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuRadioGroup
+              value={sortByLastAction ? "last-action" : "default"}
+              onValueChange={(value) => onSortByLastActionChange(value === "last-action")}
+            >
+              <MenuRadioItem value="default" closeOnClick>
+                <span className="flex items-center justify-between gap-2">
+                  {gt`Default order`}
+                  <MenuRadioItemIndicator />
+                </span>
+              </MenuRadioItem>
+              <MenuRadioItem value="last-action" closeOnClick>
+                <span className="flex items-center justify-between gap-2">
+                  {gt`Last action time`}
+                  <MenuRadioItemIndicator />
+                </span>
+              </MenuRadioItem>
+            </MenuRadioGroup>
+          </MenuPopup>
+        </Menu>
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={
@@ -165,12 +208,14 @@ function SidebarSearchInput({
 
 export function SidebarHeaderIconButton({
   label,
+  marked,
   tooltip = label,
   className,
   children,
   ...rest
 }: {
   label: string;
+  marked?: boolean;
   tooltip?: ReactNode;
   className?: string | undefined;
   children?: ReactNode;
@@ -192,6 +237,12 @@ export function SidebarHeaderIconButton({
       label={tooltip}
     >
       {children}
+      {marked ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary"
+        />
+      ) : null}
       <span
         aria-hidden
         className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"

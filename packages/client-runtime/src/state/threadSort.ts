@@ -38,7 +38,8 @@ function maxTimestampMs(current: number, iso: string | null | undefined): number
 }
 
 function resolveThreadActivityTimestampMs(
-  thread: Pick<EnvironmentThreadShell, "latestUserMessageAt" | "latestRun" | "updatedAt">,
+  thread: Pick<EnvironmentThreadShell, "latestUserMessageAt" | "latestRun">,
+  fallback: string,
 ): number {
   let latestMs = maxTimestampMs(Number.NEGATIVE_INFINITY, thread.latestUserMessageAt);
   const run = thread.latestRun;
@@ -48,7 +49,29 @@ function resolveThreadActivityTimestampMs(
     latestMs = maxTimestampMs(latestMs, run.completedAt);
   }
   if (latestMs !== Number.NEGATIVE_INFINITY) return latestMs;
-  return toSortableTimestamp(thread.updatedAt) ?? 0;
+  return toSortableTimestamp(fallback) ?? 0;
+}
+
+/** Message and run milestones move a thread; tool output and metadata edits do not. */
+export function sortThreadsByLastAction<
+  T extends Pick<
+    EnvironmentThreadShell,
+    "id" | "environmentId" | "createdAt" | "latestUserMessageAt" | "latestRun"
+  >,
+>(threads: readonly T[]): T[] {
+  if (threads.length < 2) return [...threads];
+  return threads
+    .map((thread) => ({
+      thread,
+      timestampMs: resolveThreadActivityTimestampMs(thread, thread.createdAt),
+    }))
+    .sort(
+      (left, right) =>
+        right.timestampMs - left.timestampMs ||
+        left.thread.id.localeCompare(right.thread.id) ||
+        left.thread.environmentId.localeCompare(right.thread.environmentId),
+    )
+    .map(({ thread }) => thread);
 }
 
 export function resolveSettledThreadTimestamp(thread: SettledThreadTimestampInput): string | null {
@@ -90,9 +113,9 @@ export function sortSettledThreads<T extends SettledThreadTimestampInput & { rea
     let timestampMs: number;
     if (thread.settledAt != null) {
       const settledMs = toSortableTimestamp(thread.settledAt);
-      timestampMs = settledMs !== null ? settledMs : resolveThreadActivityTimestampMs(thread);
+      timestampMs = settledMs ?? resolveThreadActivityTimestampMs(thread, thread.updatedAt);
     } else {
-      timestampMs = resolveThreadActivityTimestampMs(thread);
+      timestampMs = resolveThreadActivityTimestampMs(thread, thread.updatedAt);
     }
     decorated[i] = { thread, timestampMs };
   }

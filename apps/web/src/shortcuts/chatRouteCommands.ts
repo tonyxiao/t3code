@@ -159,9 +159,18 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         void scratch.startScratchThread(environmentId);
       },
       "chat.new": (event) => {
-        const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } =
-          useUiStateStore.getState();
-        const excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
+        const {
+          sidebarIncludedEnvironmentIds,
+          sidebarExcludedEnvironmentIds,
+          sidebarProjectScopeKeys,
+        } = useUiStateStore.getState();
+        const excludedEnvironmentIds = new Set(
+          sidebarIncludedEnvironmentIds?.length
+            ? [...appAtomRegistry.get(environmentPresentations.presentationsAtom).keys()].filter(
+                (id) => !sidebarIncludedEnvironmentIds.includes(id),
+              )
+            : sidebarExcludedEnvironmentIds,
+        );
         const groups = readProjectGroups(excludedEnvironmentIds);
         const settings = getClientSettings();
         const scopeKeys = resolveSidebarProjectScopeKeys({

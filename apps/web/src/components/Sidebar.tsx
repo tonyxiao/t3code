@@ -450,6 +450,7 @@ interface SidebarThreadPartitionInput {
   readonly workingShelfEnabled: boolean;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
+  readonly sortActiveByLastAction: boolean;
   // Snooze wakes and the Working shelf's exit grace depend on the clock, so the
   // precise snooze-wake tick and the inbox tracker's expiry version are inputs:
   // a new key repartitions without waking the root on every wall-clock minute.
@@ -533,6 +534,7 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly sortActiveByLastAction: boolean;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
@@ -549,6 +551,7 @@ function useSidebarThreads(input: {
 }) {
   const {
     projectScopeKey,
+    sortActiveByLastAction,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
@@ -610,6 +613,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
+    sortActiveByLastAction,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -757,6 +761,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend,
+    sortActiveByLastAction,
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
@@ -768,6 +773,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     delegatedUnderParent,
     workingShelfEnabled,
     sortActiveBySend,
+    sortActiveByLastAction,
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
     sortSettled,
@@ -832,7 +838,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
           }),
     draggableThreadKeys,
     activeThreads:
-      optimisticDrop?.section !== "active" || optimisticDrop.order === null
+      sortActiveByLastAction ||
+      optimisticDrop?.section !== "active" ||
+      optimisticDrop.order === null
         ? partition.activeThreads
         : orderItemsByPreferredIds({
             items: partition.activeThreads,
@@ -929,9 +937,15 @@ function isOptimisticDropReleased(input: {
 }
 
 // Build maps in a hook so the compiler can prove they are frozen and cache them.
-function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
+function useSidebarLookups() {
   const projects = useProjects();
   const environments = useEnvironmentIdentities();
+  const excluded = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+  const included = useUiStateStore((store) => store.sidebarIncludedEnvironmentIds);
+  const excludedIds = included?.length
+    ? environments.map(({ environmentId }) => environmentId).filter((id) => !included.includes(id))
+    : excluded;
+  const excludedEnvironmentIds = new Set(excludedIds);
   const allServerConfigs = useServerConfigEnvironmentIds();
   const serverConfigs =
     excludedEnvironmentIds.size === 0
@@ -957,6 +971,8 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   );
   return {
     environments,
+    excludedIds,
+    excludedEnvironmentIds,
     projects,
     serverConfigs,
     projectGroups,
@@ -1014,10 +1030,12 @@ function readRouteThreadKey(router: AnyRouter): string | null {
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
   const messages = useMessages();
-  const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
-  const excludedEnvironmentIds = new Set(excludedIds);
+  const sortActiveByLastAction = useUiStateStore((store) => store.sidebarSortByLastAction);
+  const setSortActiveByLastAction = useUiStateStore((store) => store.setSidebarSortByLastAction);
   const {
     environments,
+    excludedIds,
+    excludedEnvironmentIds,
     projects,
     serverConfigs,
     projectGroups,
@@ -1026,7 +1044,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectByKey,
     projectDisplayNameByKey,
     projectIconFallbacksByKey,
-  } = useSidebarLookups(excludedEnvironmentIds);
+  } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -1323,6 +1341,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     scrollSidebarToTop(sidebarContentRef.current);
     useUiStateStore.setState({
       sidebarExcludedEnvironmentIds: [...next],
+      sidebarIncludedEnvironmentIds: [],
       sidebarProjectScopeKeys: [...keys],
     });
   });
@@ -1514,6 +1533,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeys,
   } = useSidebarThreads({
     projectScopeKey,
+    sortActiveByLastAction,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
@@ -2690,6 +2710,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const outline = groupOutlines.get(activeKey);
     if (outline) {
       const pinned = target.section === "pinned";
+      if (!pinned && sortActiveByLastAction) return null;
       const order = pinned ? target.pinnedOrder : target.activeOrder;
       const current = pinned ? pinnedKeys : activeKeys;
       if (order.every((key, index) => key === current[index])) return null;
@@ -2730,6 +2751,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeSection: source,
       activePinned: thread.pinnedAt != null,
       activeSettled: thread.settledOverride === "settled",
+      sortActiveByLastAction,
       supportsSettlement: serverConfigs.has(thread.environmentId),
       target,
       pinnedOrder: pinnedKeys,
@@ -2757,16 +2779,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? undefined
         : { from, to };
     if (plan.kind === "none") {
-      // No plan also means the order could not be written. Only a drop that keeps the order and
-      // leaves the group's first place alone can change the group with no key write.
+      // With manual order, a group-only drop must leave every row and its group's anchor in place.
       const order = target.section === "pinned" ? target.pinnedOrder : target.activeOrder;
       const current = target.section === "pinned" ? pinnedKeys : activeKeys;
       if (
         group === undefined ||
         target.section !== source ||
-        target.heir !== undefined ||
-        order.length !== current.length ||
-        order.some((key, index) => key !== current[index])
+        (!(sortActiveByLastAction && target.section === "active") &&
+          (target.heir !== undefined ||
+            order.length !== current.length ||
+            order.some((key, index) => key !== current[index])))
       )
         return null;
     }
@@ -2819,7 +2841,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         plan.kind === "settle" ||
         (plan.kind === "move-active" && plan.unsnooze),
       order:
-        plan.kind === "settle"
+        plan.kind === "settle" || (sortActiveByLastAction && target.section === "active")
           ? null
           : plan.kind !== "none"
             ? plan.order
@@ -3815,6 +3837,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             <SidebarThreadHeader
+              sortByLastAction={sortActiveByLastAction}
+              onSortByLastActionChange={setSortActiveByLastAction}
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
                 <SidebarProjectScopeMenu
