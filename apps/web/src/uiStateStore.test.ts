@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -17,6 +17,8 @@ function makeUiState(overrides: Partial<UiState> = {}): UiState {
     projectExpandedById: {},
     projectOrder: [],
     sidebarProjectScopeKeys: [],
+    sidebarEnvironmentScope: { ids: [], mode: "include" },
+    sidebarSortByLastAction: false,
     threadLastVisitedAtById: {},
     defaultAdvertisedEndpointKey: null,
     pullRequestMergeMethod: "merge",
@@ -89,6 +91,8 @@ describe("parsePersistedState", () => {
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
       sidebarProjectScopeKeys: [],
+      sidebarEnvironmentScope: { ids: [], mode: "include" },
+      sidebarSortByLastAction: false,
       pullRequestMergeMethod: "merge",
     });
   });
@@ -171,6 +175,9 @@ describe("uiStateStore persistence", () => {
         "environment:thread-1": "2026-02-25T12:35:00.000Z",
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
+      sidebarProjectScopeKeys: ["project-a"],
+      sidebarEnvironmentScope: { ids: [EnvironmentId.make("remote")], mode: "exclude" },
+      sidebarSortByLastAction: true,
     });
 
     persistState(state);
@@ -187,8 +194,11 @@ describe("uiStateStore persistence", () => {
         "environment:thread-1": "2026-02-25T12:35:00.000Z",
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
-      sidebarProjectScopeKeys: [],
-      sidebarProjectScopeKey: null,
+      sidebarProjectScopeKeys: ["project-a"],
+      sidebarProjectScopeKey: "project-a",
+      sidebarEnvironmentScopeIds: ["remote"],
+      sidebarEnvironmentScopeMode: "exclude",
+      sidebarThreadSortOrder: "updated_at",
       pullRequestMergeMethod: "merge",
     });
     expect(parsePersistedState(persisted)).toEqual({

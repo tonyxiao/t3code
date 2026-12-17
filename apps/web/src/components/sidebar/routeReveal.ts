@@ -115,6 +115,7 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly routeKey: string | null;
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
+  readonly scopedEnvironmentIds?: ReadonlySet<RevealableThread["environmentId"]> | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly findThread: (key: string) => T | undefined;
@@ -124,6 +125,14 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   const pendingKey = pendingSidebarRouteReveal(reveal, routeKey, input.routeKeyInPlace);
   // Search results replace the thread list; the reveal waits for it to return.
   const thread = pendingKey === null || isSearching ? undefined : findThread(pendingKey);
+  if (
+    thread !== undefined &&
+    input.scopedEnvironmentIds != null &&
+    !input.scopedEnvironmentIds.has(thread.environmentId)
+  ) {
+    completeSidebarRouteReveal(reveal);
+    return { pendingKey: null, widensScope: false };
+  }
   const widensScope =
     thread !== undefined &&
     scopedProjectKeys !== null &&

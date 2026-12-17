@@ -602,6 +602,32 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("can unpin into Last action time without changing the saved Active order", () => {
+      const planDrop = (activeKey: string, activeSection: "pinned" | "active", overId: string) =>
+        planSidebarThreadDrop({
+          activeKey,
+          activeSection,
+          sortActiveByLastAction: true,
+          target: resolveSidebarDropTarget(items, activeKey, overId)!,
+          pinnedOrder: ["p1"],
+          pinnedKeysById: new Map(),
+          activeOrder: ["a1", "a2"],
+          activeKeysById: new Map([
+            ["a1", "a"],
+            ["a2", "b"],
+          ]),
+          reorderableKeys: new Set(["p1", "a1", "a2"]),
+        });
+
+      expect(planDrop("a1", "active", "a2")).toEqual({ kind: "none" });
+      expect(planDrop("p1", "pinned", "a2")).toMatchObject({
+        kind: "move-active",
+        unpin: true,
+        order: null,
+        assignments: [],
+      });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",
@@ -1012,6 +1038,27 @@ describe("resolveSidebarRouteReveal", () => {
         findThread,
       }),
     ).toEqual({ pendingKey: hiddenKey, widensScope: true });
+  });
+
+  it("keeps the project scope when a link opens a thread on a filtered environment", () => {
+    const reveal = { observedKey: "environment-test:other", pendingKey: null };
+    const input = {
+      reveal,
+      routeKey: hiddenKey,
+      routeKeyInPlace: false,
+      isSearching: false,
+      scopedProjectKeys,
+      delegatedUnderParent: new Set<string>(),
+      findThread,
+    };
+    expect(
+      resolveSidebarRouteReveal({
+        ...input,
+        scopedEnvironmentIds: new Set([EnvironmentId.make("environment-remote")]),
+      }),
+    ).toEqual({ pendingKey: null, widensScope: false });
+    // Clearing the environment filter later isn't a new navigation.
+    expect(resolveSidebarRouteReveal(input).widensScope).toBe(false);
   });
 });
 

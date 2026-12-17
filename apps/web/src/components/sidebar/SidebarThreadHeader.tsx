@@ -1,5 +1,12 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  ArrowDownWideNarrowIcon,
+  ListFilterIcon,
+  SearchIcon,
+  SquarePenIcon,
+  XIcon,
+} from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -9,7 +16,19 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
+import { ALL_SIDEBAR_ENVIRONMENTS, type SidebarEnvironmentScope } from "~/uiStateStore";
 import { Button } from "../ui/button";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
@@ -17,6 +36,11 @@ import { textDirection } from "~/textDirection";
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
+  environmentLabels: ReadonlyMap<EnvironmentId, string>;
+  environmentScope: SidebarEnvironmentScope;
+  onEnvironmentScopeChange: (scope: SidebarEnvironmentScope) => void;
+  sortByLastAction: boolean;
+  onSortByLastActionChange: (enabled: boolean) => void;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
@@ -36,6 +60,11 @@ export interface SidebarThreadHeaderProps {
 export function SidebarThreadHeader({
   hasProjects,
   projectScope,
+  environmentLabels,
+  environmentScope,
+  onEnvironmentScopeChange,
+  sortByLastAction,
+  onSortByLastActionChange,
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
@@ -103,7 +132,43 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        <SidebarEnvironmentScopeMenu
+          labels={environmentLabels}
+          scope={environmentScope}
+          onChange={onEnvironmentScopeChange}
+        />
         {hasProjects ? projectScope : null}
+        <Menu modal={false}>
+          <MenuTrigger
+            render={
+              <SidebarHeaderIconButton
+                label={sortByLastAction ? gt`Sort threads: Last action time` : gt`Sort threads`}
+                marked={sortByLastAction}
+              />
+            }
+          >
+            <ArrowDownWideNarrowIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuRadioGroup
+              value={sortByLastAction ? "last-action" : "default"}
+              onValueChange={(value) => onSortByLastActionChange(value === "last-action")}
+            >
+              <MenuRadioItem value="default" closeOnClick>
+                <span className="flex items-center justify-between gap-2">
+                  {gt`Default order`}
+                  <MenuRadioItemIndicator />
+                </span>
+              </MenuRadioItem>
+              <MenuRadioItem value="last-action" closeOnClick>
+                <span className="flex items-center justify-between gap-2">
+                  {gt`Last action time`}
+                  <MenuRadioItemIndicator />
+                </span>
+              </MenuRadioItem>
+            </MenuRadioGroup>
+          </MenuPopup>
+        </Menu>
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={
@@ -130,15 +195,89 @@ export function SidebarThreadHeader({
   );
 }
 
+function SidebarEnvironmentScopeMenu({
+  labels,
+  scope,
+  onChange,
+}: {
+  readonly labels: ReadonlyMap<EnvironmentId, string>;
+  readonly scope: SidebarEnvironmentScope;
+  readonly onChange: (scope: SidebarEnvironmentScope) => void;
+}) {
+  const gt = useGT();
+  const filtered = scope.ids.length > 0;
+  if (!filtered && labels.size < 2) return null;
+  // Keep a saved machine available to deselect even if it is no longer in the catalog.
+  const entries = new Map(labels);
+  for (const id of scope.ids) if (!entries.has(id)) entries.set(id, id);
+
+  return (
+    <Menu modal={false}>
+      <MenuTrigger
+        render={
+          <SidebarHeaderIconButton label={gt`Filter threads by environment`} marked={filtered} />
+        }
+      >
+        <ListFilterIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem
+          onClick={() => onChange(ALL_SIDEBAR_ENVIRONMENTS)}
+        >{gt`All environments`}</MenuItem>
+        <MenuSeparator />
+        {[...entries].map(([id, label]) => (
+          <MenuCheckboxItem
+            key={id}
+            checked={scope.ids.includes(id)}
+            closeOnClick={false}
+            onCheckedChange={(checked) => {
+              const ids = checked ? [...scope.ids, id] : scope.ids.filter((value) => value !== id);
+              onChange(ids.length === 0 ? ALL_SIDEBAR_ENVIRONMENTS : { ...scope, ids });
+            }}
+          >
+            {label}
+          </MenuCheckboxItem>
+        ))}
+        {filtered ? (
+          <>
+            <MenuSeparator />
+            <MenuRadioGroup
+              value={scope.mode}
+              onValueChange={(value) =>
+                onChange({ ...scope, mode: value === "exclude" ? "exclude" : "include" })
+              }
+            >
+              <MenuRadioItem value="include" closeOnClick={false}>
+                <span className="flex items-center justify-between gap-2">
+                  {gt`Include selected`}
+                  <MenuRadioItemIndicator />
+                </span>
+              </MenuRadioItem>
+              <MenuRadioItem value="exclude" closeOnClick={false}>
+                <span className="flex items-center justify-between gap-2">
+                  {gt`Exclude selected`}
+                  <MenuRadioItemIndicator />
+                </span>
+              </MenuRadioItem>
+            </MenuRadioGroup>
+          </>
+        ) : null}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 export function SidebarHeaderIconButton({
   label,
   tooltip = label,
+  marked,
   className,
   children,
   ...rest
 }: {
   label: string;
   tooltip?: ReactNode;
+  marked?: boolean;
   className?: string | undefined;
   children?: ReactNode;
 } & Omit<
@@ -159,6 +298,12 @@ export function SidebarHeaderIconButton({
       label={tooltip}
     >
       {children}
+      {marked ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary"
+        />
+      ) : null}
       <span
         aria-hidden
         className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"

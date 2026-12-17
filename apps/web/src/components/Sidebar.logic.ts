@@ -456,7 +456,7 @@ type SidebarThreadDropPlan =
     }
   | {
       readonly kind: "move-active";
-      readonly order: readonly string[];
+      readonly order: readonly string[] | null;
       readonly assignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>;
       readonly unpin: boolean;
       readonly unsettle: boolean;
@@ -576,6 +576,7 @@ export function planSidebarThreadDrop(input: {
   readonly activeSection: SidebarSection;
   readonly activePinned?: boolean;
   readonly activeSettled?: boolean;
+  readonly sortActiveByLastAction?: boolean;
   readonly supportsSettlement?: boolean;
   readonly target: Pick<
     SidebarDropTarget,
@@ -710,6 +711,20 @@ export function planSidebarThreadDrop(input: {
   };
   switch (target.section) {
     case "active": {
+      if (input.sortActiveByLastAction) {
+        const snoozed = activeSection === "snoozed";
+        if (!writable.has(activeKey) || (!activePinned && !activeSettled && !snoozed)) {
+          return { kind: "none" };
+        }
+        return {
+          kind: "move-active",
+          order: null,
+          assignments: [],
+          unpin: activePinned,
+          unsettle: activeSettled,
+          unsnooze: snoozed,
+        };
+      }
       const order = target.activeOrder;
       if (
         activeSection === "active" &&
@@ -1066,16 +1081,20 @@ export function resolveScopedNewThreadProjectRef<
     readonly memberProjectRefs: readonly TRef[];
   }[];
   viewed: { readonly environmentId: string; readonly projectId: string } | null | undefined;
+  scopedEnvironmentIds?: ReadonlySet<TRef["environmentId"]> | null;
 }): TRef | null {
   const [group, ...otherGroups] = input.scopedProjectGroups;
   if (input.shiftKey || !group || otherGroups.length > 0) return null;
+  const { scopedEnvironmentIds } = input;
+  const members = scopedEnvironmentIds
+    ? group.memberProjectRefs.filter((ref) => scopedEnvironmentIds.has(ref.environmentId))
+    : group.memberProjectRefs;
   const memberAt = (environmentId: string, projectId: string) =>
-    group.memberProjectRefs.find(
-      (ref) => ref.environmentId === environmentId && ref.projectId === projectId,
-    );
+    members.find((ref) => ref.environmentId === environmentId && ref.projectId === projectId);
   return (
     (input.viewed && memberAt(input.viewed.environmentId, input.viewed.projectId)) ??
     memberAt(group.environmentId, group.id) ??
+    (scopedEnvironmentIds ? members[0] : null) ??
     null
   );
 }

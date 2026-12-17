@@ -1,5 +1,5 @@
 import { Debouncer } from "@tanstack/react-pacer";
-import { PullRequestMergeMethod } from "@t3tools/contracts";
+import { EnvironmentId, PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
@@ -28,13 +28,25 @@ export interface PersistedUiState {
   defaultAdvertisedEndpointKey?: string | null;
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
+  sidebarEnvironmentScopeIds?: string[];
+  sidebarEnvironmentScopeMode?: SidebarEnvironmentScope["mode"];
+  sidebarThreadSortOrder?: string;
   pullRequestMergeMethod?: string;
 }
+
+export interface SidebarEnvironmentScope {
+  readonly ids: readonly EnvironmentId[];
+  readonly mode: "include" | "exclude";
+}
+
+export const ALL_SIDEBAR_ENVIRONMENTS: SidebarEnvironmentScope = { ids: [], mode: "include" };
 
 export interface UiProjectState {
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
+  sidebarEnvironmentScope: SidebarEnvironmentScope;
+  sidebarSortByLastAction: boolean;
 }
 
 export interface UiThreadState {
@@ -56,6 +68,8 @@ const initialState: UiState = {
   projectExpandedById: {},
   projectOrder: [],
   sidebarProjectScopeKeys: [],
+  sidebarEnvironmentScope: ALL_SIDEBAR_ENVIRONMENTS,
+  sidebarSortByLastAction: false,
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
   pullRequestMergeMethod: "merge",
@@ -144,6 +158,13 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
     ),
+    sidebarEnvironmentScope: {
+      ids: sanitizeStringArray(parsed.sidebarEnvironmentScopeIds).map((id) =>
+        EnvironmentId.make(id),
+      ),
+      mode: parsed.sidebarEnvironmentScopeMode === "exclude" ? "exclude" : "include",
+    },
+    sidebarSortByLastAction: parsed.sidebarThreadSortOrder === "updated_at",
     pullRequestMergeMethod: isPullRequestMergeMethod(parsed.pullRequestMergeMethod)
       ? parsed.pullRequestMergeMethod
       : initialState.pullRequestMergeMethod,
@@ -198,6 +219,9 @@ export function persistState(state: UiState): boolean {
           state.sidebarProjectScopeKeys.length === 1
             ? (state.sidebarProjectScopeKeys[0] ?? null)
             : null,
+        sidebarEnvironmentScopeIds: [...state.sidebarEnvironmentScope.ids],
+        sidebarEnvironmentScopeMode: state.sidebarEnvironmentScope.mode,
+        sidebarThreadSortOrder: state.sidebarSortByLastAction ? "updated_at" : "created_at",
         pullRequestMergeMethod: state.pullRequestMergeMethod,
       } satisfies PersistedUiState),
     );
@@ -362,6 +386,8 @@ interface UiStateStore extends UiState {
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
+  setSidebarEnvironmentScope: (scope: SidebarEnvironmentScope) => void;
+  setSidebarSortByLastAction: (enabled: boolean) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
@@ -418,6 +444,8 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
     set((state) => setDefaultAdvertisedEndpointKey(state, key)),
   setSidebarProjectScopeKeys: (projectKeys) =>
     set((state) => setSidebarProjectScopeKeys(state, projectKeys)),
+  setSidebarEnvironmentScope: (sidebarEnvironmentScope) => set({ sidebarEnvironmentScope }),
+  setSidebarSortByLastAction: (sidebarSortByLastAction) => set({ sidebarSortByLastAction }),
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
@@ -436,6 +464,12 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;
+  }
+  if (state.sidebarEnvironmentScope !== previous.sidebarEnvironmentScope) {
+    pendingPreferences.sidebarEnvironmentScope = state.sidebarEnvironmentScope;
+  }
+  if (state.sidebarSortByLastAction !== previous.sidebarSortByLastAction) {
+    pendingPreferences.sidebarSortByLastAction = state.sidebarSortByLastAction;
   }
   if (state.defaultAdvertisedEndpointKey !== previous.defaultAdvertisedEndpointKey) {
     pendingPreferences.defaultAdvertisedEndpointKey = state.defaultAdvertisedEndpointKey;
