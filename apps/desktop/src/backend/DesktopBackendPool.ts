@@ -1,3 +1,4 @@
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
@@ -164,10 +165,13 @@ export const layer = Layer.effect(
 
     const updateMarkerPath = environment.path.join(
       environment.baseDir,
-      "runtime",
+      forkV2State.managedRuntime,
       DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
     );
-    const serverRuntimePath = environment.path.join(environment.stateDir, "server-runtime.json");
+    const serverRuntimePath = environment.path.join(
+      environment.stateDir,
+      forkV2State.runtimeRecord,
+    );
     // The server publishes its runtime after HTTP readiness. Until then an SSH launcher
     // finds nothing to adopt, so dropping the marker earlier lets it start a competing server.
     const releaseUpdateMarker = Effect.fn("desktop.backendPool.releaseUpdateMarker")(function* (

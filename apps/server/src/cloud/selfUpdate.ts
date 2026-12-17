@@ -1,3 +1,4 @@
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   ServerSelfUpdateError,
@@ -288,7 +289,11 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
           // until the new server starts, so this marker is what an SSH launch waits on.
           Effect.tap(() =>
             DesktopUpdateMarker.publish(
-              path.join(serverConfig.baseDir, "runtime", DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE),
+              path.join(
+                serverConfig.baseDir,
+                forkV2State.managedRuntime,
+                DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
+              ),
             ).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.ignore({ log: true })),
           ),
           Effect.tap(() => onHandoffAccepted()),

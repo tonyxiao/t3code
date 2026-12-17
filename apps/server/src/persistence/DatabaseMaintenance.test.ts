@@ -122,7 +122,7 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         const dbPath = path.join(directory, "statev2.sqlite");
         const paths = {
           dbPath,
-          serverRuntimeStatePath: path.join(directory, "server-runtime.json"),
+          serverRuntimeStatePath: path.join(directory, "server-runtime-v2.json"),
         };
         yield* Effect.void.pipe(Effect.provide(Sqlite.layerFromPath(dbPath)));
         const target = yield* maintenance.inspect(dbPath);
@@ -163,7 +163,7 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         const failure = DatabaseMaintenance.reclaimFailurePath(path, dbPath);
         const paths = {
           dbPath,
-          serverRuntimeStatePath: path.join(path.dirname(dbPath), "server-runtime.json"),
+          serverRuntimeStatePath: path.join(path.dirname(dbPath), "server-runtime-v2.json"),
         };
         const clock = yield* Clock.Clock;
         const restarted = yield* Deferred.make<void>();

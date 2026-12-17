@@ -2,6 +2,7 @@
 // Measures a checkout's server process (CPU, wakeups, memory, time to the API) against a fake
 // Anthropic API and the real `claude` CLI. See docs/internals/16_performance-regressions.md.
 
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -912,7 +913,7 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
   );
   // The server answers HTTP before it records its runtime state, and until then the CLI
   // finds no server, tries to make changes locally, and exits 78 on the server's lock.
-  yield* fs.exists(path.join(baseDir, "userdata/server-runtime.json")).pipe(
+  yield* fs.exists(path.join(baseDir, "userdata", forkV2State.runtimeRecord)).pipe(
     Effect.filterOrFail((recorded) => recorded),
     Effect.retry({ schedule: Schedule.spaced(Duration.millis(100)), times: 3_000 }),
     Effect.catch(() =>

@@ -410,7 +410,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       assert.instanceOf(error, PinnedRuntimeInstallError);
       assert.equal(error.step, "verifying the t3 release archive checksum");
       assert.deepEqual(commands, []);
-      assert.deepEqual(yield* fs.readDirectory(path.join(baseDir, "runtime", "versions")), []);
+      assert.deepEqual(yield* fs.readDirectory(path.join(baseDir, "runtime-v2", "versions")), []);
     }),
   );
 
@@ -523,7 +523,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-prune-" });
-    const versionsDir = path.join(baseDir, "runtime", "versions");
+    const versionsDir = path.join(baseDir, "runtime-v2", "versions");
     const now = Duration.toMillis(Duration.days(1));
     yield* TestClock.setTime(now);
     const install = Effect.fn(function* (
@@ -600,11 +600,11 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       yield* fs.symlink(path.join(baseDir, "alias-t3"), path.join(binDir, "t3"));
       yield* fs.symlink(path.join(versionsDir, "1.2.5", "t3"), path.join(customBinDir, "t3"));
       yield* fs.writeFileString(
-        path.join(baseDir, "runtime", "launchers"),
+        path.join(baseDir, "runtime-v2", "launchers"),
         `${path.join(customBinDir, "t3")}\n`,
       );
       yield* fs.writeFileString(
-        path.join(baseDir, "runtime", "service-state.json"),
+        path.join(baseDir, "runtime-v2", "service-state.json"),
         JSON.stringify({
           protocol: SERVICE_LAUNCHER_PROTOCOL,
           activeVersion: "1.4.0",
@@ -631,7 +631,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       assert.deepEqual(removed.toSorted(), ["0.8.0", "1.0.0", "1.1.0", "2.1.0"]);
       // The launcher found on PATH is remembered for a service that cannot see it.
       assert.equal(
-        yield* fs.readFileString(path.join(baseDir, "runtime", "launchers")),
+        yield* fs.readFileString(path.join(baseDir, "runtime-v2", "launchers")),
         `${path.join(customBinDir, "t3")}\n\n${path.join(binDir, "t3")}\n`,
       );
       assert.deepEqual((yield* fs.readDirectory(versionsDir)).toSorted(), [
@@ -660,10 +660,10 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const alias = path.join(root, "alias");
       yield* Effect.promise(() => NodeFSP.symlink(baseDir, alias, "junction"));
       const shim = path.join(root, "t3.cmd");
-      const target = path.join(alias, "runtime", "versions", "1.0.0", "t3.exe");
+      const target = path.join(alias, "runtime-v2", "versions", "1.0.0", "t3.exe");
       yield* fs.writeFileString(path.join(versionsDir, "1.0.0", "t3.exe"), "");
       yield* fs.writeFileString(shim, `@echo off\r\n"${target}" %*`);
-      yield* fs.writeFileString(path.join(baseDir, "runtime", "launchers"), `${shim}\r\n`);
+      yield* fs.writeFileString(path.join(baseDir, "runtime-v2", "launchers"), `${shim}\r\n`);
       assert.isTrue(yield* fs.exists(target));
 
       yield* prunePinnedRuntimes({ baseDir, keep: ["2.0.0"] }).pipe(
@@ -686,7 +686,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         shim,
         `@echo off\r\n"${path.join(versionsDir, "1.0.0", "t3.exe").toUpperCase()}" %*`,
       );
-      yield* fs.writeFileString(path.join(baseDir, "runtime", "launchers"), `${shim}\n`);
+      yield* fs.writeFileString(path.join(baseDir, "runtime-v2", "launchers"), `${shim}\n`);
 
       const removed = yield* prunePinnedRuntimes({ baseDir, keep: ["2.0.0"] }).pipe(
         Effect.provideService(
@@ -708,7 +708,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const { baseDir, versionsDir } = yield* setup(["1.0.0"]);
-      const statePath = path.join(baseDir, "runtime", "service-state.json");
+      const statePath = path.join(baseDir, "runtime-v2", "service-state.json");
       if (state === null) yield* fs.makeDirectory(statePath);
       else if (state !== undefined) yield* fs.writeFileString(statePath, state);
 
@@ -756,7 +756,7 @@ it.layer(NodeServices.layer)("pointServicePathAtRuntime", (it) => {
     "points only a service child's PATH at its own runtime",
     () =>
       Effect.gen(function* () {
-        const installedPath = "/home/user/.t3/runtime/versions/1.0.0:/usr/bin:/bin";
+        const installedPath = "/home/user/.t3/runtime-v2/versions/1.0.0:/usr/bin:/bin";
         const service = { PATH: installedPath, [SERVICE_LAUNCHER_CONTEXT_ENV]: "{}" };
         const foreground = { PATH: installedPath };
         for (const environment of [service, foreground]) {
@@ -765,7 +765,7 @@ it.layer(NodeServices.layer)("pointServicePathAtRuntime", (it) => {
             Effect.provideService(HostProcess.Environment, environment),
           );
         }
-        assert.equal(service.PATH, "/home/user/.t3/runtime/versions/1.1.0:/usr/bin:/bin");
+        assert.equal(service.PATH, "/home/user/.t3/runtime-v2/versions/1.1.0:/usr/bin:/bin");
         assert.equal(foreground.PATH, installedPath);
       }),
   );

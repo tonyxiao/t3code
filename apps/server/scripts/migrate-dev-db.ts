@@ -7,6 +7,7 @@ import * as NodeOS from "node:os";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
 import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -83,7 +84,7 @@ export class MigrateDevDbServerRunningError extends Schema.TaggedError<MigrateDe
   },
 ) {
   override get message(): string {
-    return `Dev database at '${this.databasePath}' is open by a running server (pid ${this.pid} per server-runtime.json). Stop that server first; if that pid is not actually a T3 server (stale descriptor, reused pid), delete the server-runtime.json next to the database and retry.`;
+    return `Dev database at '${this.databasePath}' is open by a running server (pid ${this.pid} per ${forkV2State.runtimeRecord}). Stop that server first; if that pid is not actually a T3 server (stale descriptor, reused pid), delete the ${forkV2State.runtimeRecord} next to the database and retry.`;
   }
 }
 
@@ -162,7 +163,7 @@ const ensureNotInUse = Effect.fn("ensureDevDbNotInUse")(function* (databasePath:
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const runtimeStatePath = path.join(path.dirname(databasePath), "server-runtime.json");
+  const runtimeStatePath = path.join(path.dirname(databasePath), forkV2State.runtimeRecord);
   const runtimeState = yield* fs
     .readFileString(runtimeStatePath)
     .pipe(Effect.flatMap(decodeServerRuntimeState), Effect.option);

@@ -168,14 +168,14 @@ it.layer(NodeServices.layer)("build-npm-launcher", (it) => {
           (yield* fs.readFileString(env.T3CODE_TEST_CALLS)).trim().split("\n"),
           ["--version|", `serve a b|${launcher}`],
         );
-        const versionDir = path.join(home, "runtime/versions", VERSION);
+        const versionDir = path.join(home, "runtime-v2/versions", VERSION);
         assert.equal(
           (yield* fs.readFileString(path.join(versionDir, ".install-complete"))).trim(),
           VERSION,
         );
         assert.isTrue(yield* fs.exists(path.join(versionDir, "node_modules/native")));
         assert.deepStrictEqual(
-          (yield* fs.readDirectory(path.join(home, "runtime/versions"))).sort(),
+          (yield* fs.readDirectory(path.join(home, "runtime-v2/versions"))).sort(),
           [VERSION],
         );
 
@@ -200,7 +200,7 @@ it.layer(NodeServices.layer)("build-npm-launcher", (it) => {
           );
         }
 
-        const ipcServer = path.join(home, "runtime/versions", VERSION, "t3");
+        const ipcServer = path.join(home, "runtime-v2/versions", VERSION, "t3");
         yield* fs.writeFileString(
           ipcServer,
           `#!${process.execPath}\nprocess.on("SIGTERM", () => process.exit(23));\nprocess.on("message", (m) => process.send({ reply: m }));\nprocess.send({ args: process.argv.slice(2) });\n`,
@@ -230,14 +230,15 @@ it.layer(NodeServices.layer)("build-npm-launcher", (it) => {
         const [one, two] = yield* Effect.all([launch, launch], { concurrency: "unbounded" });
         assert.equal(one.exitCode, 0, one.stderr);
         assert.equal(two.exitCode, 0, two.stderr);
-        assert.deepStrictEqual(yield* fs.readDirectory(path.join(raceHome, "runtime/versions")), [
-          VERSION,
-        ]);
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(path.join(raceHome, "runtime-v2/versions")),
+          [VERSION],
+        );
 
         // A peer's executable and sidecar stay available after every later rename or removal,
         // even when it publishes after our missing-marker read.
         const staleHome = path.join(root, "stale-home");
-        const staleDir = path.join(staleHome, "runtime/versions", VERSION);
+        const staleDir = path.join(staleHome, "runtime-v2/versions", VERSION);
         const peerDir = path.join(root, "peer-runtime");
         yield* fs.makeDirectory(staleDir, { recursive: true });
         yield* fs.writeFileString(path.join(staleDir, "t3"), "");
@@ -310,14 +311,15 @@ fs.readFileSync = (file, ...rest) => {
         assert.deepStrictEqual([...new Set(checks)], ["7|peer --version|peer sidecar"]);
         assert.equal(recovered.stdout.trim(), "peer --version", recovered.stderr);
         assert.equal(recovered.exitCode, 7);
-        assert.deepStrictEqual(yield* fs.readDirectory(path.join(staleHome, "runtime/versions")), [
-          VERSION,
-        ]);
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(path.join(staleHome, "runtime-v2/versions")),
+          [VERSION],
+        );
 
         // While another launch holds the lock, a stale folder is left alone and the error says
         // how to clear a lock left by a crash.
         const staleOnlyHome = path.join(root, "stale-only-home");
-        const staleOnlyDir = path.join(staleOnlyHome, "runtime/versions", VERSION);
+        const staleOnlyDir = path.join(staleOnlyHome, "runtime-v2/versions", VERSION);
         yield* fs.makeDirectory(staleOnlyDir, { recursive: true });
         yield* fs.writeFileString(path.join(staleOnlyDir, "t3"), "incomplete");
         yield* fs.makeDirectory(`${staleOnlyDir}.lock`);
@@ -338,7 +340,7 @@ fs.readFileSync = (file, ...rest) => {
         assert.equal(replaced.stdout.trim(), VERSION, replaced.stderr);
         assert.equal(replaced.exitCode, 0);
         assert.deepStrictEqual(
-          yield* fs.readDirectory(path.join(staleOnlyHome, "runtime/versions")),
+          yield* fs.readDirectory(path.join(staleOnlyHome, "runtime-v2/versions")),
           [VERSION],
         );
 
@@ -359,7 +361,7 @@ fs.readFileSync = (file, ...rest) => {
         assert.equal(corrupt.exitCode, 1);
         assert.include(corrupt.stderr, "checksum mismatch");
         assert.deepStrictEqual(
-          yield* fs.readDirectory(path.join(root, "other-home/runtime/versions")),
+          yield* fs.readDirectory(path.join(root, "other-home/runtime-v2/versions")),
           [],
         );
       }),

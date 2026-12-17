@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the launcher must survive unloadable server versions, so it uses Node built-ins without Effect
 // oxlint-disable effecttsgo/global-timers -- the launcher has no Effect runtime; its kill grace, lock retries and polls are plain timers
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -80,7 +81,7 @@ interface ManagedChild {
 }
 
 const runtimePaths = (baseDir: string, version: string) => {
-  const versionDir = NodePath.join(baseDir, "runtime", "versions", version);
+  const versionDir = NodePath.join(baseDir, forkV2State.managedRuntime, "versions", version);
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
   const executableName = process.platform === "win32" ? "t3.exe" : "t3";
   return {
@@ -262,12 +263,12 @@ async function serviceUnitFromEnvironment(
 // Only the version segment changes, so quoted or escaped paths stay as rendered.
 // The launch agent's PATH names a versions directory without the executable; leave it.
 const SERVICE_UNIT_PROGRAMS = [
-  /^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/]t3)(?=["\s])/m,
-  /(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/]t3<\/string>\s*<string>__service-launcher<\/string>)/,
-  /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]t3\.exe" "__service-launcher")/,
+  /^(ExecStart=.*?[\\/]runtime-v2[\\/]versions[\\/])([^\\/\s"]+)([\\/]t3)(?=["\s])/m,
+  /(<string>[^<]*?[\\/]runtime-v2[\\/]versions[\\/])([^\\/<]+)([\\/]t3<\/string>\s*<string>__service-launcher<\/string>)/,
+  /(<Arguments>--headless "[^"<]*?[\\/]runtime-v2[\\/]versions[\\/])([^\\/"<]+)([\\/]t3\.exe" "__service-launcher")/,
 ] as const;
 const SERVICE_UNIT_LAUNCHER_COPY =
-  /[\\/]runtime[\\/]launcher[\\/]t3<\/string>\s*<string>__service-launcher<\/string>/;
+  /[\\/]runtime-v2[\\/]launcher[\\/]t3<\/string>\s*<string>__service-launcher<\/string>/;
 
 /**
  * The unit contents with their program pointed at `version`'s runtime. A unit
@@ -343,7 +344,7 @@ const DB_FILE_SUFFIXES = ["", "-wal", "-shm"] as const;
 const RESTORE_MARKER = ".restore-pending";
 
 const databaseBackupDir = (baseDir: string, updateId: string) =>
-  NodePath.join(baseDir, "runtime", "db-backup", updateId);
+  NodePath.join(baseDir, forkV2State.managedRuntime, "db-backup", updateId);
 
 const databaseBackupFile = (backupDir: string, suffix: (typeof DB_FILE_SUFFIXES)[number]) =>
   NodePath.join(backupDir, suffix === "" ? "database" : `database${suffix}`);
@@ -639,7 +640,7 @@ export async function databaseBackupBlocker(
     ...filesystemBackupSpaceProbe,
     ...probe,
   };
-  const backupRoot = NodePath.join(baseDir, "runtime", "db-backup");
+  const backupRoot = NodePath.join(baseDir, forkV2State.managedRuntime, "db-backup");
   await NodeFSP.mkdir(backupRoot, { recursive: true, mode: 0o700 });
   if (await isNoCopyOnWrite(dbPath)) await markNoCopyOnWrite(backupRoot);
   await removeAbandonedBackupCopies(backupRoot);
@@ -1145,9 +1146,9 @@ async function installedRuntimeVersion(
   ) {
     return unitVersion;
   }
-  const entries = await NodeFSP.readdir(NodePath.join(baseDir, "runtime", "versions")).catch(
-    () => [],
-  );
+  const entries = await NodeFSP.readdir(
+    NodePath.join(baseDir, forkV2State.managedRuntime, "versions"),
+  ).catch(() => []);
   let newest: string | undefined;
   for (const version of entries) {
     if (
@@ -1247,14 +1248,15 @@ async function terminateChild(
 }
 
 /** Task Scheduler names are machine-wide, so each Windows account runs its own task. */
-export const serviceTaskName = (domain: string, userName: string) => `t3code-${domain}-${userName}`;
+export const serviceTaskName = (domain: string, userName: string) =>
+  `t3code-v2-${domain}-${userName}`;
 
 export const serviceLauncherLockPath = (baseDir: string) =>
-  NodePath.join(baseDir, "runtime", SERVICE_LAUNCHER_LOCK_FILE);
+  NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_LAUNCHER_LOCK_FILE);
 
 /** The launch agent's program lives here, not in a versioned directory, so its path never changes. */
 export const serviceLauncherDir = (baseDir: string) =>
-  NodePath.join(baseDir, "runtime", "launcher");
+  NodePath.join(baseDir, forkV2State.managedRuntime, "launcher");
 
 /**
  * Copies `entryPath` into `launcherDir` as the program for `version`. Each file is renamed over its
@@ -1319,7 +1321,7 @@ export async function serviceLauncherIsRunning(lockPath: string): Promise<boolea
 }
 
 const servingLockPath = (baseDir: string) =>
-  NodePath.join(baseDir, "runtime", SERVICE_SERVING_LOCK_FILE);
+  NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_SERVING_LOCK_FILE);
 
 /** Whether a launcher has, or is about to start, a server for this home. An idle one does not. */
 export const serviceLauncherIsServing = (baseDir: string): Promise<boolean> =>
@@ -1336,11 +1338,11 @@ export async function waitForServiceLauncherExit(
   }
 }
 
-// Mirror acquireServerOwnership: the lock, then a live pre-lock server-runtime.json owner;
+// Mirror acquireServerOwnership: the lock, then a live pre-lock runtime record owner;
 // leave other failures for server startup to report.
 export async function stateDirOwned(baseDir: string): Promise<boolean> {
   const stateDir = NodePath.join(baseDir, "userdata");
-  const lock = await tryAcquireSqliteLock(NodePath.join(stateDir, "server-owner.sqlite")).catch(
+  const lock = await tryAcquireSqliteLock(NodePath.join(stateDir, forkV2State.ownerLock)).catch(
     () => null,
   );
   if (lock === null) return false;
@@ -1349,7 +1351,7 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
   let record: unknown;
   try {
     record = JSON.parse(
-      await NodeFSP.readFile(NodePath.join(stateDir, "server-runtime.json"), "utf8"),
+      await NodeFSP.readFile(NodePath.join(stateDir, forkV2State.runtimeRecord), "utf8"),
     );
   } catch {
     return false;
@@ -1381,9 +1383,9 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
 }
 
 const stopMarkerPath = (baseDir: string) =>
-  NodePath.join(baseDir, "runtime", SERVICE_STOP_MARKER_FILE);
+  NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_STOP_MARKER_FILE);
 const restartPendingPath = (baseDir: string) =>
-  NodePath.join(baseDir, "runtime", SERVICE_RESTART_PENDING_FILE);
+  NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_RESTART_PENDING_FILE);
 
 export class Launcher {
   readonly #baseDir: string;
@@ -1444,7 +1446,7 @@ export class Launcher {
     this.#lockPath = options.lockPath;
     // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
     this.#stopChildOverIpc = options.stopChildOverIpc ?? process.platform === "win32";
-    this.#statePath = NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE);
+    this.#statePath = NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_STATE_FILE);
     this.#state = state;
   }
 
@@ -2172,7 +2174,7 @@ export async function main(options: LauncherOptions = {}): Promise<void> {
       ...(options.serviceUnit === undefined ? {} : { [SERVICE_UNIT_ENV]: options.serviceUnit }),
     };
     const environment = await readServiceEnvironment(baseDir, managerEnvironment);
-    const statePath = NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE);
+    const statePath = NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_STATE_FILE);
     const serviceUnit = await serviceUnitFromEnvironment(managerEnvironment);
     const contents =
       (await readStateContents(statePath)) ??

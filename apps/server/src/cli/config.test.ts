@@ -31,7 +31,7 @@ import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_LAUNCHER_PROTOCOL,
 } from "../cloud/serviceProtocol.ts";
-import { deriveServerPaths } from "../config.ts";
+import { deriveServerPaths, ensureServerDirectories } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveLocalOrigin } from "../startupAccess.ts";
@@ -109,6 +109,36 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     );
   });
 
+  it.effect("copies V1 preferences and provider credentials into separate V2 state", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v1-preferences-" });
+      const paths = yield* deriveExplicitServerPaths(home, undefined);
+      const v1Settings = path.join(paths.stateDir, "settings.json");
+      const v1Secrets = path.join(paths.stateDir, "secrets");
+      yield* fs.makeDirectory(v1Secrets, { recursive: true });
+      yield* fs.writeFileString(v1Settings, "{}\n");
+      yield* fs.writeFileString(path.join(paths.stateDir, "keybindings.json"), "[]\n");
+      yield* fs.writeFileString(path.join(v1Secrets, "provider-auth-test.bin"), "provider");
+      yield* fs.writeFileString(path.join(v1Secrets, "session-signing-key.bin"), "signing");
+
+      yield* ensureServerDirectories(paths);
+      assert.equal(yield* fs.readFileString(paths.settingsPath), "{}\n");
+      assert.equal(yield* fs.readFileString(paths.keybindingsConfigPath), "[]\n");
+      assert.deepEqual(yield* fs.readDirectory(paths.secretsDir), ["provider-auth-test.bin"]);
+      assert.equal(
+        yield* fs.readFileString(path.join(paths.secretsDir, "provider-auth-test.bin")),
+        "provider",
+      );
+
+      yield* fs.writeFileString(paths.settingsPath, '{ "v2": true }\n');
+      yield* ensureServerDirectories(paths);
+      assert.equal(yield* fs.readFileString(v1Settings), "{}\n");
+      assert.equal(yield* fs.readFileString(paths.settingsPath), '{ "v2": true }\n');
+    }),
+  );
+
   it.effect("keeps stale records and supervised startup out of the manual launch preflight", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -126,7 +156,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         const stateDir = path.join(baseDir, "userdata");
         yield* fs.makeDirectory(stateDir, { recursive: true });
         yield* fs.writeFileString(
-          path.join(stateDir, "server-runtime.json"),
+          path.join(stateDir, "server-runtime-v2.json"),
           yield* encodeUnknownJson({
             version: 1,
             pid,
@@ -162,7 +192,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
   );
 
   const acquireOwnership = (baseDir: string) =>
-    acquireServerOwnership(NodePath.join(baseDir, "userdata", "server-runtime.json")).pipe(
+    acquireServerOwnership(NodePath.join(baseDir, "userdata", "server-runtime-v2.json")).pipe(
       Effect.provide(Layer.merge(ProcessRunner.layer, NodeCrypto.layer)),
       Effect.provideService(HostProcess.HomeDirectory, baseDir),
       Effect.provideService(HostProcess.Environment, {}),
@@ -215,7 +245,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         // The killed server's lock file stays behind, released.
         yield* Effect.scoped(acquireOwnership(baseDir));
         yield* fs.writeFileString(
-          path.join(baseDir, "userdata", "server-runtime.json"),
+          path.join(baseDir, "userdata", "server-runtime-v2.json"),
           yield* encodeUnknownJson({
             version: 1,
             pid: child.pid,
@@ -532,13 +562,13 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         50_123,
       );
       expect(selected).toEqual([
-        [3773, undefined],
-        [3773, "100.64.0.7"],
+        [3774, undefined],
+        [3774, "100.64.0.7"],
       ]);
       expect(yield* resolvePort({ port: Option.some(8788) })).toBe(8788);
       expect(
         yield* resolvePort({ mode: Option.some("desktop" as const), port: Option.none() }),
-      ).toBe(3773);
+      ).toBe(3774);
       expect(selected).toHaveLength(2);
     }),
   );

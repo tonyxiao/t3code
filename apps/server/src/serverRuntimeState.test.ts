@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,7 +10,13 @@ import * as Path from "effect/Path";
 import * as Runtime from "effect/Runtime";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { renderBootServicePlist, renderBootServiceUnit } from "./cloud/bootService.ts";
+import {
+  BOOT_SERVICE_LAUNCHD_LABEL,
+  BOOT_SERVICE_PLIST_FILE,
+  BOOT_SERVICE_UNIT_FILE,
+  renderBootServicePlist,
+  renderBootServiceUnit,
+} from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
@@ -40,11 +47,11 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   for (const home of [t3Home, serviceHome]) {
     yield* fs.makeDirectory(path.join(home, "userdata"), { recursive: true });
   }
-  yield* fs.makeDirectory(path.join(serviceHome, "runtime"));
+  yield* fs.makeDirectory(path.join(serviceHome, forkV2State.managedRuntime));
   const activeVersion = input.activeVersion ?? "0.0.42";
   if (!input.missingServiceState) {
     yield* fs.writeFileString(
-      path.join(serviceHome, "runtime", "service-state.json"),
+      path.join(serviceHome, forkV2State.managedRuntime, "service-state.json"),
       JSON.stringify({
         protocol: input.pendingUpdateProtocol ?? (input.npmRuntime ? 2 : SERVICE_LAUNCHER_PROTOCOL),
         activeVersion,
@@ -62,7 +69,12 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     );
   }
   if (input.npmRuntime) {
-    const versionDir = path.join(serviceHome, "runtime", "versions", activeVersion);
+    const versionDir = path.join(
+      serviceHome,
+      forkV2State.managedRuntime,
+      "versions",
+      activeVersion,
+    );
     const entryPath = path.join(versionDir, "node_modules", "t3", "dist", "bin.mjs");
     yield* fs.makeDirectory(path.dirname(entryPath), { recursive: true });
     yield* fs.writeFileString(entryPath, "");
@@ -70,13 +82,16 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
 
   if (input.restartPending) {
     yield* fs.writeFileString(
-      path.join(serviceHome, "runtime", ".restart-pending"),
+      path.join(serviceHome, forkV2State.managedRuntime, ".restart-pending"),
       `${activeVersion}\n`,
     );
   }
   const plan = {
     program: input.npmRuntime
-      ? ["/usr/bin/node", path.join(serviceHome, "runtime", "service-launcher.mjs")]
+      ? [
+          "/usr/bin/node",
+          path.join(serviceHome, forkV2State.managedRuntime, "service-launcher.mjs"),
+        ]
       : [],
     baseDir: serviceHome,
     logPath: "",
@@ -85,11 +100,11 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const [unitPath, unit] =
     input.platform === "darwin"
       ? [
-          path.join(root, "Library", "LaunchAgents", "com.t3tools.t3code.service.plist"),
+          path.join(root, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE),
           renderBootServicePlist(plan, { homeDir: root, environmentPath: "" }),
         ]
       : [
-          path.join(root, ".config", "systemd", "user", "t3code.service"),
+          path.join(root, ".config", "systemd", "user", BOOT_SERVICE_UNIT_FILE),
           renderBootServiceUnit(plan),
         ];
   yield* fs.makeDirectory(path.dirname(unitPath), { recursive: true });
@@ -123,7 +138,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
       }),
   });
   const result = yield* Effect.scoped(
-    ServerOwnership.acquireServerOwnership(path.join(t3Home, "userdata", "server-runtime.json")),
+    ServerOwnership.acquireServerOwnership(path.join(t3Home, "userdata", "server-runtime-v2.json")),
   ).pipe(
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
     Effect.provideService(HostProcess.Platform, input.platform),
@@ -167,7 +182,7 @@ describe("server ownership", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-race-" });
-      const statePath = path.join(root, "server-runtime.json");
+      const statePath = path.join(root, "server-runtime-v2.json");
       const attempts = yield* Effect.all(
         [
           ServerOwnership.acquireServerOwnership(statePath).pipe(Effect.result),
@@ -207,7 +222,7 @@ describe("server ownership", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-" });
-      const statePath = path.join(root, "server-runtime.json");
+      const statePath = path.join(root, "server-runtime-v2.json");
       const state = yield* makeState;
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -232,7 +247,7 @@ describe("server ownership", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-legacy-" });
-      const statePath = path.join(root, "server-runtime.json");
+      const statePath = path.join(root, "server-runtime-v2.json");
       const state = yield* makeState;
       yield* ServerRuntimeState.persistServerRuntimeState({
         path: statePath,
@@ -282,7 +297,7 @@ describe("server ownership", () => {
               "launchctl print": { code: 113 },
               "launchctl print-disabled": {
                 code: 0,
-                stdout: '"com.t3tools.t3code.service" => false',
+                stdout: `"${BOOT_SERVICE_LAUNCHD_LABEL}" => false`,
               },
             },
           },
@@ -367,7 +382,7 @@ describe("server ownership", () => {
               "launchctl print": { code: 113 },
               "launchctl print-disabled": {
                 code: 0,
-                stdout: '"com.t3tools.t3code.service" => disabled',
+                stdout: `"${BOOT_SERVICE_LAUNCHD_LABEL}" => disabled`,
               },
             },
           },

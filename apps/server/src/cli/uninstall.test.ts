@@ -58,7 +58,7 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
       yield* fs.writeFileString(
         unitPath,
         BootService.renderBootServiceUnit({
-          program: ["/home/me/.t3/runtime/versions/1.0.0/t3", "__service-launcher"],
+          program: ["/home/me/.t3/runtime-v2/versions/1.0.0/t3", "__service-launcher"],
           baseDir: "/home/me/.t3",
           logPath: "/home/me/.t3/userdata/logs/boot-service.log",
           unitPath,
@@ -108,7 +108,7 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
         const path = yield* Path.Path;
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
         const baseDir = path.join(home, ".t3");
-        const entry = (version: string) => path.join(baseDir, "runtime/versions", version, "t3");
+        const entry = (version: string) => path.join(baseDir, "runtime-v2/versions", version, "t3");
         const installed = entry("0.1.0");
         for (const executable of [installed, entry(packageJson.version)]) {
           yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
@@ -146,7 +146,7 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
           Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
         );
 
-        assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime")));
+        assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime-v2")));
         assert.isFalse(yield* fs.exists(path.join(baseDir, "userdata")));
         assert.isFalse(yield* fs.readLink(launcher).pipe(Effect.isSuccess));
       }),
@@ -162,9 +162,9 @@ it.layer(NodeServices.layer)("t3 uninstall launcher", (it) => {
       const root = yield* fs
         .makeTempDirectoryScoped({ prefix: "t3-uninstall-" })
         .pipe(Effect.flatMap(fs.realPath));
-      const versionsDir = path.join(root, "runtime/versions");
+      const versionsDir = path.join(root, "runtime-v2/versions");
       const exe = path.join(versionsDir, "1.0.0/t3");
-      const otherExe = path.join(root, "other/runtime/versions/1.0.0/t3");
+      const otherExe = path.join(root, "other/runtime-v2/versions/1.0.0/t3");
       const copy = path.join(root, "copy/t3");
       for (const file of [exe, otherExe, copy]) {
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -217,11 +217,11 @@ it.layer(NodeServices.layer)("t3 uninstall launcher", (it) => {
       const scriptThroughAlias = path.join(scriptDir, "t3-alias");
       const prunedScript = path.join(scriptDir, "t3-pruned");
       yield* fs.symlink(root, path.join(root, "alias"));
-      yield* fs.symlink(path.join(root, "alias/runtime/versions/1.0.0/t3"), throughAlias);
+      yield* fs.symlink(path.join(root, "alias/runtime-v2/versions/1.0.0/t3"), throughAlias);
       yield* fs.symlink(path.join(versionsDir, "0.9.0/t3"), pruned);
       yield* fs.writeFileString(
         scriptThroughAlias,
-        posixLauncherScript(path.join(root, "alias/runtime/versions/1.0.0/t3")),
+        posixLauncherScript(path.join(root, "alias/runtime-v2/versions/1.0.0/t3")),
         { mode: 0o755 },
       );
       yield* fs.writeFileString(
@@ -233,7 +233,7 @@ it.layer(NodeServices.layer)("t3 uninstall launcher", (it) => {
       const sibling = path.join(root, "bin/t3-sibling");
       yield* fs.symlink(path.join(versionsDir, "1.0.0/node"), sibling);
       yield* fs.writeFileString(
-        path.join(root, "runtime/launchers"),
+        path.join(root, "runtime-v2/launchers"),
         [
           ours,
           theirs,
@@ -248,7 +248,7 @@ it.layer(NodeServices.layer)("t3 uninstall launcher", (it) => {
           path.join(root, "missing"),
         ].join("\n") + "\n",
       );
-      for (const dir of [versionsDir, path.join(root, "alias/runtime/versions")]) {
+      for (const dir of [versionsDir, path.join(root, "alias/runtime-v2/versions")]) {
         assert.deepStrictEqual(yield* findRecordedLaunchers(dir), [
           ours,
           throughAlias,
@@ -264,12 +264,12 @@ it.layer(NodeServices.layer)("t3 uninstall launcher", (it) => {
       const edited = path.join(root, "bin/edited.cmd");
       // A shim written through a junctioned home names the junction, not the real path.
       const cmdThroughAlias = path.join(root, "bin/t3-alias.cmd");
-      const aliasExe = path.join(root, "alias/runtime/versions/1.0.0/t3");
+      const aliasExe = path.join(root, "alias/runtime-v2/versions/1.0.0/t3");
       yield* fs.writeFileString(cmd, `@echo off\r\n"${exe}" %*`);
       yield* fs.writeFileString(edited, `@echo off\r\nset "T3CODE_HOME=D:\\other"\r\n"${exe}" %*`);
       yield* fs.writeFileString(cmdThroughAlias, `@echo off\r\n"${aliasExe}" %*`);
       yield* fs.writeFileString(
-        path.join(root, "runtime/launchers"),
+        path.join(root, "runtime-v2/launchers"),
         `${cmd}\r\n${edited}\r\n${cmdThroughAlias}\r\n`,
       );
       assert.deepStrictEqual(
@@ -299,7 +299,7 @@ it.live.runIf(HostProcess.Platform.defaultValue() === "win32")(
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-" });
-      const runtimeDir = path.join(root, "t3 home %COMSPEC% !COMSPEC! & data", "runtime");
+      const runtimeDir = path.join(root, "t3 home %COMSPEC% !COMSPEC! & data", "runtime-v2");
       yield* fs.makeDirectory(path.join(runtimeDir, "versions", "1.0.0"), { recursive: true });
       yield* fs.writeFileString(path.join(runtimeDir, "versions", "1.0.0", "t3.exe"), "");
 

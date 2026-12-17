@@ -3,6 +3,7 @@
 // production build served by a seeded server, driven by headless Chromium like a person. See
 // docs/internals/16_performance-regressions.md.
 // oxlint-disable effecttsgo/node-builtin-import -- NodeHttpServer takes a node:http server, and SourceMap has no Effect counterpart.
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as NodeHttp from "node:http";
 import * as NodeModule from "node:module";
 
@@ -314,7 +315,7 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
       }),
     ),
   );
-  yield* fs.exists(path.join(baseDir, "userdata/server-runtime.json")).pipe(
+  yield* fs.exists(path.join(baseDir, "userdata", forkV2State.runtimeRecord)).pipe(
     Effect.filterOrFail((recorded) => recorded),
     Effect.retry({ schedule: Schedule.spaced(Duration.millis(100)), times: 3_000 }),
     Effect.mapError(

@@ -1,3 +1,4 @@
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -38,7 +39,7 @@ import {
   SERVICE_STATE_FILE,
 } from "./serviceProtocol.ts";
 
-const PINNED_RUNTIME_DIR = "runtime";
+const PINNED_RUNTIME_DIR = forkV2State.managedRuntime;
 const PINNED_RUNTIME_INSTALL_TIMEOUT = Duration.minutes(10);
 const PINNED_RUNTIME_DOWNLOAD_STALL_TIMEOUT = Duration.minutes(1);
 // A trickling connection never stalls, so the stall bound alone let one bad path run at
@@ -853,7 +854,7 @@ export const readPosixLauncherTarget = Effect.fn("cloud.pinned_runtime.read_posi
 
 /**
  * The `t3` launchers that may have started this executable on macOS or Linux: the legacy symlink
- * into this home's runtime/versions it was run through, if any, then, since a script execs the
+ * into this home's runtime-v2/versions it was run through, if any, then, since a script execs the
  * executable and argv0 names it, every unedited {@link posixLauncherScript} that runs it, PATH first.
  */
 export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_launchers")(

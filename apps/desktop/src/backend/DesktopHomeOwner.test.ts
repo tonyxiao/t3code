@@ -57,7 +57,7 @@ describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
       Effect.gen(function* () {
         assert.isTrue(yield* DesktopHomeOwner.awaitHomeOwnershipRelease());
 
-        const lock = new NodeSqlite.DatabaseSync(`${userdata}/server-owner.sqlite`);
+        const lock = new NodeSqlite.DatabaseSync(`${userdata}/server-owner-v2.sqlite`);
         lock.exec("BEGIN EXCLUSIVE;");
         const released = yield* Effect.forkChild(DesktopHomeOwner.awaitHomeOwnershipRelease());
         yield* TestClock.adjust("5 seconds");
@@ -65,7 +65,7 @@ describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
         yield* TestClock.adjust("1 second");
         assert.isTrue(yield* Fiber.join(released));
 
-        const held = new NodeSqlite.DatabaseSync(`${userdata}/server-owner.sqlite`);
+        const held = new NodeSqlite.DatabaseSync(`${userdata}/server-owner-v2.sqlite`);
         held.exec("BEGIN EXCLUSIVE;");
         const owned = yield* Effect.forkChild(DesktopHomeOwner.awaitHomeOwnershipRelease());
         yield* TestClock.adjust("1 minute");
@@ -84,7 +84,7 @@ const spawnSshLaunchedOwner = (userdata: string) =>
         process.execPath,
         [
           "-e",
-          `const db = new (require("node:sqlite").DatabaseSync)(${JSON.stringify(`${userdata}/server-owner.sqlite`)}); db.exec("BEGIN EXCLUSIVE"); console.log("held"); setInterval(() => {}, 1000);`,
+          `const db = new (require("node:sqlite").DatabaseSync)(${JSON.stringify(`${userdata}/server-owner-v2.sqlite`)}); db.exec("BEGIN EXCLUSIVE"); console.log("held"); setInterval(() => {}, 1000);`,
           "serve",
           "--host",
           "127.0.0.1",
@@ -108,21 +108,21 @@ describe("DesktopHomeOwner.reclaimHomeFromSshServer", () => {
         const owner = yield* spawnSshLaunchedOwner(userdata);
         const writeRuntime = (serverVersion: string) =>
           fs.writeFileString(
-            `${userdata}/server-runtime.json`,
+            `${userdata}/server-runtime-v2.json`,
             JSON.stringify({ version: 1, pid: owner.pid, port: 3999, serverVersion }),
           );
         yield* writeRuntime("0.0.0");
         assert.isFalse(yield* DesktopHomeOwner.reclaimHomeFromSshServer());
 
-        yield* fs.makeDirectory(`${home}/ssh-launch/key`, { recursive: true });
-        yield* fs.writeFileString(`${home}/ssh-launch/key/managed`, "managed\n");
-        yield* fs.writeFileString(`${home}/ssh-launch/key/pid`, `${owner.pid}\n`);
+        yield* fs.makeDirectory(`${home}/ssh-launch-v2/key`, { recursive: true });
+        yield* fs.writeFileString(`${home}/ssh-launch-v2/key/managed`, "managed\n");
+        yield* fs.writeFileString(`${home}/ssh-launch-v2/key/pid`, `${owner.pid}\n`);
         yield* writeRuntime("0.0.1");
         assert.isFalse(yield* DesktopHomeOwner.reclaimHomeFromSshServer());
         assert.isNull(owner.exitCode ?? owner.signalCode);
 
         yield* writeRuntime("0.0.0");
-        const launchLock = `${home}/ssh-launch/.launch.lock`;
+        const launchLock = `${home}/ssh-launch-v2/.launch.lock`;
         const lockRemoved = yield* Deferred.make<void>();
         const reclaimed = yield* DesktopHomeOwner.reclaimHomeFromSshServer().pipe(
           Effect.provideService(FileSystem.FileSystem, {
@@ -144,7 +144,7 @@ describe("DesktopHomeOwner.reclaimHomeFromSshServer", () => {
         assert.strictEqual(owner.signalCode, "SIGTERM");
         assert.strictEqual(yield* fs.readFileString(launchLock), `${process.pid}\n`);
 
-        const backend = new NodeSqlite.DatabaseSync(`${userdata}/server-owner.sqlite`);
+        const backend = new NodeSqlite.DatabaseSync(`${userdata}/server-owner-v2.sqlite`);
         backend.exec("BEGIN EXCLUSIVE;");
         yield* Deferred.await(lockRemoved);
         assert.isFalse(yield* fs.exists(launchLock));
@@ -160,11 +160,11 @@ describe("DesktopHomeOwner.awaitHomeAvailable", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const home = userdata.slice(0, -"/userdata".length);
-        const runtimePath = `${userdata}/server-runtime.json`;
+        const runtimePath = `${userdata}/server-runtime-v2.json`;
         const owner = yield* spawnSshLaunchedOwner(userdata);
-        yield* fs.makeDirectory(`${home}/ssh-launch/key`, { recursive: true });
-        yield* fs.writeFileString(`${home}/ssh-launch/key/managed`, "managed\n");
-        yield* fs.writeFileString(`${home}/ssh-launch/key/pid`, `${owner.pid}\n`);
+        yield* fs.makeDirectory(`${home}/ssh-launch-v2/key`, { recursive: true });
+        yield* fs.writeFileString(`${home}/ssh-launch-v2/key/managed`, "managed\n");
+        yield* fs.writeFileString(`${home}/ssh-launch-v2/key/pid`, `${owner.pid}\n`);
         const runtime = JSON.stringify({
           version: 1,
           pid: owner.pid,

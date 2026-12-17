@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // `test` for web scenarios: e2e's web test plus `t3`, which seeds state and opens the signed-in
 // app. `t3-mobile.ts` is the same for the iOS app.
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
@@ -124,7 +125,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     return yield* decodeRuntimeState(
-      yield* fs.readFileString(path.join(home, "userdata", "server-runtime.json")),
+      yield* fs.readFileString(path.join(home, "userdata", forkV2State.runtimeRecord)),
     );
   }).pipe(
     Effect.retry({

@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Probes the server's native SQLite ownership lock and an SSH-launched server's command line.
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
@@ -18,7 +19,7 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { m } from "../i18n/messages.ts";
 import { BACKEND_QUIT_STOP_TIMEOUT } from "./DesktopBackendManager.ts";
 
-// The fields of the server's `server-runtime.json` that identify the owner of a T3 home.
+// The fields of the server's `server-runtime-v2.json` that identify the owner of a T3 home.
 const HomeOwnerRuntimeState = Schema.Struct({
   pid: Schema.Int,
   port: Schema.Int,
@@ -44,12 +45,12 @@ const isProcessAlive = (pid: number): boolean => {
 
 /**
  * Whether a server holds the T3 home's ownership lock (an exclusive transaction on
- * `server-owner.sqlite`). A read-only read is refused with SQLITE_BUSY only while it is held.
+ * `server-owner-v2.sqlite`). A read-only read is refused with SQLITE_BUSY only while it is held.
  */
 const isHomeOwnershipLocked = Effect.fn("DesktopHomeOwner.isHomeOwnershipLocked")(function* () {
   const path = yield* Path.Path;
   const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
-  const lockPath = path.join(stateDir, "server-owner.sqlite");
+  const lockPath = path.join(stateDir, forkV2State.ownerLock);
   return yield* Effect.sync(() => {
     try {
       const db = new NodeSqlite.DatabaseSync(lockPath, { readOnly: true });
@@ -91,7 +92,7 @@ export const readLiveHomeOwner = Effect.fn("DesktopHomeOwner.readLiveHomeOwner")
   const path = yield* Path.Path;
   const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
   const raw = yield* fs
-    .readFileString(path.join(stateDir, "server-runtime.json"))
+    .readFileString(path.join(stateDir, forkV2State.runtimeRecord))
     .pipe(Effect.option);
   return Option.flatMap(raw, decodeHomeOwner).pipe(
     Option.filter((owner) => isProcessAlive(owner.pid)),
@@ -115,7 +116,7 @@ const isSshLaunchedServe = (pid: number) =>
 
 /**
  * A server that a T3 Code app on another machine launched over SSH, recorded as `managed`
- * under `<home>/ssh-launch/<key>/`. A newer one may have migrated the database past this app.
+ * under `<home>/ssh-launch-v2/<key>/`. A newer one may have migrated the database past this app.
  */
 const isYieldingSshServer = Effect.fn("DesktopHomeOwner.isYieldingSshServer")(function* (
   owner: HomeOwner,
@@ -130,7 +131,7 @@ const isYieldingSshServer = Effect.fn("DesktopHomeOwner.isYieldingSshServer")(fu
   ) {
     return false;
   }
-  const launchDir = path.join(baseDir, "ssh-launch");
+  const launchDir = path.join(baseDir, forkV2State.sshLaunch);
   const read = (file: string) =>
     fs.readFileString(path.join(launchDir, file)).pipe(
       Effect.map((text) => text.trim()),
@@ -161,7 +162,7 @@ export const reclaimHomeFromSshServer = Effect.fn("DesktopHomeOwner.reclaimHomeF
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { baseDir } = yield* DesktopEnvironment.DesktopEnvironment;
-    const lockPath = path.join(baseDir, "ssh-launch", ".launch.lock");
+    const lockPath = path.join(baseDir, forkV2State.sshLaunch, ".launch.lock");
     const lockContents = `${process.pid}\n`;
     const takeLock = fs.writeFileString(lockPath, lockContents, { flag: "wx" }).pipe(
       // oxlint-disable-next-line t3code/no-unbounded-retry -- lock wait while another launch holds the lock; the SSH_LAUNCH_LOCK_WAIT timeout where takeLock runs ends it

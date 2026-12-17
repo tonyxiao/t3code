@@ -741,6 +741,10 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       const stateFile = path.join(config.secretsDir, "example.bin");
       yield* fs.makeDirectory(config.secretsDir, { recursive: true });
       yield* fs.writeFile(stateFile, new Uint8Array(32).fill(7));
+      const legacySecretsDir = path.join(config.stateDir, "secrets");
+      const legacyStateFile = path.join(legacySecretsDir, "example.bin");
+      yield* fs.makeDirectory(legacySecretsDir);
+      yield* fs.writeFile(legacyStateFile, new Uint8Array(32).fill(8));
       yield* fs.writeFileString(config.dbPath, "SQLite format 3");
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-state-" });
       const alias = path.join(root, "alias");
@@ -748,11 +752,12 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       const threadId = ThreadId.make("thread-1");
       for (const resource of [
         { _tag: "media-file", threadId, path: stateFile, disposition: "attachment" },
+        { _tag: "media-file", threadId, path: legacyStateFile, disposition: "attachment" },
         { _tag: "media-file", threadId, path: alias, disposition: "attachment" },
         {
           _tag: "media-file",
           threadId,
-          path: path.join(config.secretsDir, "..", "secrets", "example.bin"),
+          path: path.join(config.secretsDir, "..", "secrets-v2", "example.bin"),
           disposition: "attachment",
         },
         { _tag: "media-file", threadId, path: config.dbPath },

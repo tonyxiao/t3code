@@ -1,3 +1,4 @@
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -27,7 +28,7 @@ declare const __T3CODE_TELEMETRY_CHANNEL__: ReleaseChannel | undefined;
 export const telemetryChannel: ReleaseChannel =
   typeof __T3CODE_TELEMETRY_CHANNEL__ === "undefined" ? "dev" : __T3CODE_TELEMETRY_CHANNEL__;
 
-export const DEFAULT_PORT = 3773;
+export const DEFAULT_PORT = forkV2State.port;
 
 export const RuntimeMode = Schema.Literals(["web", "desktop"]);
 export type RuntimeMode = typeof RuntimeMode.Type;
@@ -162,8 +163,8 @@ export const deriveServerPaths = Effect.fn(function* (
   return {
     stateDir,
     dbPath,
-    keybindingsConfigPath: join(stateDir, "keybindings.json"),
-    settingsPath: join(stateDir, "settings.json"),
+    keybindingsConfigPath: join(stateDir, forkV2State.keybindings),
+    settingsPath: join(stateDir, forkV2State.settings),
     environmentThemesDir: join(stateDir, "themes"),
     providerStatusCacheDir,
     worktreesDir: join(baseDir, "worktrees"),
@@ -177,9 +178,9 @@ export const deriveServerPaths = Effect.fn(function* (
     providerEventLogPath: join(providerLogsDir, "events.log"),
     terminalLogsDir: join(logsDir, "terminals"),
     anonymousIdPath: join(stateDir, "anonymous-id"),
-    environmentIdPath: join(stateDir, "environment-id"),
-    serverRuntimeStatePath: join(stateDir, "server-runtime.json"),
-    secretsDir: join(stateDir, "secrets"),
+    environmentIdPath: join(stateDir, forkV2State.environmentId),
+    serverRuntimeStatePath: join(stateDir, forkV2State.runtimeRecord),
+    secretsDir: join(stateDir, forkV2State.secrets),
   };
 });
 
@@ -216,6 +217,51 @@ export const ensureServerDirectories = Effect.fn(function* (derivedPaths: Server
         Effect.logWarning("Could not restrict state directory permissions.", { cause }),
       ),
     );
+
+  const copyFromV1 = Effect.fn("copyFromV1")(function* (source: string, destination: string) {
+    if ((yield* fs.exists(destination)) || !(yield* fs.exists(source))) return;
+    const bytes = yield* fs.readFile(source);
+    yield* fs.writeFile(destination, bytes, { flag: "wx", mode: 0o600 }).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "AlreadyExists",
+        () => Effect.void,
+      ),
+    );
+  });
+  yield* copyFromV1(path.join(derivedPaths.stateDir, "settings.json"), derivedPaths.settingsPath);
+  yield* copyFromV1(
+    path.join(derivedPaths.stateDir, "keybindings.json"),
+    derivedPaths.keybindingsConfigPath,
+  );
+
+  // Copy portable provider credentials once. The V1 signing key and cloud identity stay separate.
+  const sourceSecretsDir = path.join(derivedPaths.stateDir, "secrets");
+  const importMarker = path.join(derivedPaths.stateDir, ".v1-provider-secret-import-complete");
+  yield* Effect.gen(function* () {
+    if ((yield* fs.exists(importMarker)) || !(yield* fs.exists(sourceSecretsDir))) return;
+    yield* fs.makeDirectory(derivedPaths.secretsDir, { recursive: true, mode: 0o700 });
+    for (const name of yield* fs.readDirectory(sourceSecretsDir)) {
+      if (
+        /^(provider-auth-|provider-env-|source-control-|github-token-)[A-Za-z0-9_-]+\.bin$/.test(
+          name,
+        ) ||
+        name === "bitbucket-access-token.bin" ||
+        name === "bitbucket-api-token.bin"
+      ) {
+        yield* copyFromV1(
+          path.join(sourceSecretsDir, name),
+          path.join(derivedPaths.secretsDir, name),
+        );
+      }
+    }
+    yield* fs.writeFileString(importMarker, "imported\n", { mode: 0o600 });
+  }).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Could not copy V1 provider credentials into V2; retry on next launch.", {
+        cause,
+      }),
+    ),
+  );
 
   const swept = sweepStalePendingAttachments({
     attachmentsDir: derivedPaths.attachmentsDir,

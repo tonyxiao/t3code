@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- The ownership lock is a native SQLite handle held for the server's lifetime.
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
@@ -49,7 +50,7 @@ export class ServerAlreadyRunningError extends Schema.TaggedError<ServerAlreadyR
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
-    return `A T3 Code server already owns ${this.stateDir}. Stop that server, or use a separate T3 home and pair with it, then retry. No server was stopped. server-owner.sqlite is the ownership lock; do not delete it while a server is running.`;
+    return `A T3 Code server already owns ${this.stateDir}. Stop that server, or use a separate T3 home and pair with it, then retry. No server was stopped. ${forkV2State.ownerLock} is the ownership lock; do not delete it while a server is running.`;
   }
 }
 
@@ -142,7 +143,9 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     ) {
       return undefined;
     }
-    if (!(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))) {
+    if (
+      !(yield* fs.exists(NodePath.join(baseDir, forkV2State.managedRuntime, SERVICE_STATE_FILE)))
+    ) {
       return undefined;
     }
     // An SSH session without a login shell may not have the user bus in its environment.
@@ -196,7 +199,7 @@ const checkBootService = Effect.fn("checkBootService")(
     if (service === undefined) return;
     const { baseDir, loaded } = service;
     const fs = yield* FileSystem.FileSystem;
-    const runtimeDir = NodePath.join(baseDir, "runtime");
+    const runtimeDir = NodePath.join(baseDir, forkV2State.managedRuntime);
     const state = yield* fs.readFileString(NodePath.join(runtimeDir, SERVICE_STATE_FILE));
     const version = serviceStateActiveVersion(state);
     if (version === undefined) return;
@@ -217,10 +220,10 @@ const checkBootService = Effect.fn("checkBootService")(
   Effect.catchTags({ PlatformError: () => Effect.void }),
 );
 
-const ownershipLockPath = (stateDir: string) => NodePath.join(stateDir, "server-owner.sqlite");
+const ownershipLockPath = (stateDir: string) => NodePath.join(stateDir, forkV2State.ownerLock);
 
 /**
- * The lock is an exclusive transaction on `server-owner.sqlite`, which never
+ * The lock is an exclusive transaction on `server-owner-v2.sqlite`, which never
  * holds data and must never be unlinked: the OS releases it when the process
  * exits, even on SIGKILL, so a crashed owner never blocks the next start.
  */
@@ -278,7 +281,7 @@ export const isOtherServerOnBaseDir = (baseDir: string, stateDir: string): boole
     const candidate = NodePath.resolve(baseDir, name);
     return (
       candidate !== NodePath.resolve(stateDir) &&
-      isServerOwnershipHeld(NodePath.join(candidate, "server-runtime.json"))
+      isServerOwnershipHeld(NodePath.join(candidate, forkV2State.runtimeRecord))
     );
   });
 
@@ -359,7 +362,7 @@ export const acquireServerOwnership = Effect.fn("acquireServerOwnership")(functi
         current.ino !== lock.identity.ino;
     }
     yield* Effect.logError(
-      `Server ownership lock at ${lockPath} was deleted or replaced. Another server may now share this T3 home. Stop any other server using this home, then restart this server. Do not delete server-owner.sqlite while a server is running.`,
+      `Server ownership lock at ${lockPath} was deleted or replaced. Another server may now share this T3 home. Stop any other server using this home, then restart this server. Do not delete ${forkV2State.ownerLock} while a server is running.`,
     );
   }).pipe(Effect.forkScoped);
 

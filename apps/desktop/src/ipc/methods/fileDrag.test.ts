@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -24,7 +25,7 @@ it.effect("only drags existing absolute paths from the host environment and app 
     const stateDir = yield* fs.makeTempDirectoryScoped();
     const filePath = path.join(stateDir, "file with spaces.txt");
     yield* fs.writeFileString(filePath, "file");
-    yield* fs.writeFileString(path.join(stateDir, "environment-id"), "host\n");
+    yield* fs.writeFileString(path.join(stateDir, forkV2State.environmentId), "host\n");
     const run = (environmentId: string, target: string, platform = "darwin", sender = 1) =>
       startFileDrag.handler({ environmentId, path: target }, { sender: { id: sender } }).pipe(
         Effect.provideService(DesktopEnvironment.DesktopEnvironment, {
@@ -48,7 +49,7 @@ it.effect("only drags existing absolute paths from the host environment and app 
       [{ file: filePath, icon: "file-icon" }],
       [{ file: filePath, icon: "file-icon" }],
     ]);
-    yield* fs.remove(path.join(stateDir, "environment-id"));
+    yield* fs.remove(path.join(stateDir, forkV2State.environmentId));
     assert.isFalse(yield* run("host", filePath));
     assert.strictEqual(startDrag.mock.calls.length, 2);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

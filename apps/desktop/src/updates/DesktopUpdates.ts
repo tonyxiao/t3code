@@ -1,3 +1,4 @@
+import { forkV2State } from "@t3tools/shared/forkV2State";
 import {
   DESKTOP_UPDATE_RESTART_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
@@ -725,7 +726,10 @@ export const make = Effect.gen(function* () {
     yield* logUpdaterWarning(message);
   });
 
-  const updateRestartMarkerDir = environment.path.join(environment.baseDir, "runtime");
+  const updateRestartMarkerDir = environment.path.join(
+    environment.baseDir,
+    forkV2State.managedRuntime,
+  );
 
   const updateDownloadAttempts = Effect.fn("desktop.updates.updateDownloadAttempts")(
     function* (path: string, version: string, action: "background" | "explicit" | "complete") {

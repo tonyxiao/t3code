@@ -109,29 +109,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           port: address.port,
         });
         yield* persistServerRuntimeState({
-          path: `${baseDir}/userdata/server-runtime.json`,
+          path: `${baseDir}/userdata/server-runtime-v2.json`,
           state: { ...state, pid: recordedPid },
         });
         if (options?.command === "status") {
           // Status asks the server for reachability only for a managed link.
-          yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
+          yield* fs.makeDirectory(`${baseDir}/userdata/secrets-v2`, { recursive: true });
           yield* options.linkedByApp
             ? Effect.all([
                 fs.writeFileString(
-                  `${baseDir}/userdata/secrets/${CLOUD_LINKED_USER_ID}.bin`,
+                  `${baseDir}/userdata/secrets-v2/${CLOUD_LINKED_USER_ID}.bin`,
                   "user_app_linked",
                 ),
                 fs.writeFileString(
-                  `${baseDir}/userdata/secrets/${CLOUD_ENDPOINT_RUNTIME_CONFIG}.bin`,
+                  `${baseDir}/userdata/secrets-v2/${CLOUD_ENDPOINT_RUNTIME_CONFIG}.bin`,
                   "{}",
                 ),
                 fs.writeFileString(
-                  `${baseDir}/userdata/secrets/${RELAY_ENVIRONMENT_CREDENTIAL_SECRET}.bin`,
+                  `${baseDir}/userdata/secrets-v2/${RELAY_ENVIRONMENT_CREDENTIAL_SECRET}.bin`,
                   "relay_credential",
                 ),
               ])
             : fs.writeFileString(
-                `${baseDir}/userdata/secrets/${CLOUD_CLI_DESIRED_LINK_SECRET}.bin`,
+                `${baseDir}/userdata/secrets-v2/${CLOUD_CLI_DESIRED_LINK_SECRET}.bin`,
                 options.linkMode ?? "managed",
               );
         }
