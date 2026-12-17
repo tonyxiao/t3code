@@ -54,6 +54,7 @@ import {
   syncDocumentElectronPlatformClasses,
   syncDocumentWindowControlsOverlayClass,
 } from "./lib/windowControlsOverlay";
+import { startOfflineMessageDelivery } from "./offlineMessageDelivery";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
 import { useThreadPopoutStore } from "./threadPopoutStore";
@@ -296,6 +297,7 @@ export function startAppServices(): AppRouter {
   });
   startEnvironmentThemeRepaint();
   startThemeBackground();
+  startOfflineMessageDelivery();
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
   startModelPreferencesMigration();

@@ -86,6 +86,7 @@ import {
   restoreFailedDraftThread,
   checkoutPullRequestUrlToLink,
   composerDraftHasUserContent,
+  composerDraftHasNonPromptContent,
   composerTargetKey,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
@@ -117,6 +118,7 @@ import { environmentPresentations } from "../../state/presentation";
 import {
   approvalRedirectNotice,
   composerDraftContentChanged,
+  isOfflineMessagePrompt,
   loadBalancingSendWarning,
   multipleModelSendBlock,
   referencedThreadContexts,
@@ -133,6 +135,7 @@ import {
   startAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { offlineMessageOutbox } from "../../offlineMessageOutbox";
 import {
   countPreparingComposerImages,
   holdComposerSend,
@@ -270,6 +273,7 @@ interface ComposerSendInput {
   readonly isRevertingCheckpoint: boolean;
   readonly threadDetailLoading: boolean;
   readonly activeEnvironmentUnavailable: boolean;
+  readonly canQueueOfflineThread: boolean;
   readonly isSendBusy: boolean;
   readonly sendQueuesBehindSetup: boolean;
   readonly isDraftHeroState: boolean;
@@ -2035,5 +2039,85 @@ export function useComposerSend(input: ComposerSendInput) {
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.
   const captureDetachedSend = useStableCallback(() => onSend);
-  return { onSend: onSendWithRouting, captureDetachedSend };
+
+  const onQueueOfflineMessage = useStableCallback(() => {
+    const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+    const context = composerRef.current?.getSendContext();
+    if (
+      !input.canQueueOfflineThread ||
+      !activeThread ||
+      !draft ||
+      !context ||
+      !context.providerAvailable ||
+      context.answeringPendingUserInput ||
+      pendingApprovalsRef.current.length > 0 ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      !clientSettingsHydrated ||
+      threadDetailLoading ||
+      isRevertingCheckpoint ||
+      isSendBusy ||
+      sendInFlightRef.current ||
+      readPendingEnvironmentChange() !== null ||
+      readFreshSessionArm(routeThreadKey) !== undefined ||
+      feedbackUploadsInFlightRef.current.has(routeThreadKey) ||
+      composerDraftHasNonPromptContent(draft) ||
+      !isOfflineMessagePrompt(draft.prompt) ||
+      countPreparingComposerImages(composerTargetKey(composerDraftTarget)) > 0 ||
+      (draft.modelSelectionExplicit &&
+        !Equal.equals(context.selectedModelSelection, activeThread.modelSelection))
+    ) {
+      return false;
+    }
+    const text = formatOutgoingPrompt({
+      text: draft.prompt.trim(),
+      provider: context.selectedProvider,
+      model: context.selectedModel,
+      models: context.selectedProviderModels,
+      effort: context.selectedPromptEffort,
+    });
+    if (composerRef.current?.validateProviderInput(text) === false) return false;
+
+    const thread = scopeThreadRef(environmentId, activeThread.id);
+    const finishWatching = watchComposerSendEdits(composerDraftTarget);
+    sendInFlightRef.current = true;
+    void offlineMessageOutbox
+      .enqueue({
+        thread,
+        id: newMessageId(),
+        prompt: draft.prompt,
+        text,
+        modelSelection: activeThread.modelSelection,
+        projectId: activeThread.projectId,
+        branch: activeThread.branch,
+        worktreePath: activeThread.worktreePath,
+        runtimeMode: activeThread.runtimeMode,
+        interactionMode: activeThread.interactionMode,
+      })
+      .then(
+        () => {
+          // A lock wait must not clear text or context the user added after pressing Send.
+          if (finishWatching() !== "ready") return;
+          useComposerDraftStore.getState().setPrompt(composerDraftTarget, "");
+          if (currentRouteThreadKeyRef.current === routeThreadKey) {
+            promptRef.current = "";
+            composerRef.current?.resetCursorState();
+          }
+        },
+        () => {
+          finishWatching();
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: m(msg("Could not queue the message")),
+              description: m(msg("Your draft is still in the composer.")),
+            }),
+          );
+        },
+      )
+      .finally(() => {
+        sendInFlightRef.current = false;
+      });
+    return true;
+  });
+  return { onSend: onSendWithRouting, onQueueOfflineMessage, captureDetachedSend };
 }

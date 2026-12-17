@@ -4,6 +4,11 @@ import type { MessageResolver } from "../../i18n/messages";
 import { collectInlineContextIds } from "../../lib/composerContextReferences";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
 
+export function isOfflineMessagePrompt(prompt: string): boolean {
+  const text = prompt.trim();
+  return text !== "" && !text.startsWith("/") && collectInlineContextIds(text).length === 0;
+}
+
 /** Compare user content, including edited image bytes, without treating upload metadata as an edit. */
 export function composerDraftContentChanged(
   before: ComposerThreadDraftState | null,
