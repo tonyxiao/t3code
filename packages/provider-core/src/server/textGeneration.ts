@@ -4,6 +4,7 @@ import type { TextGenerationError } from "@t3tools/contracts/git";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { PullRequestReviewGuide } from "@t3tools/contracts/pullRequestReviewGuide";
 import type { BranchNamingOptions } from "@t3tools/contracts/settings";
+import type { SnoozePhraseInput } from "@t3tools/contracts/server";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 
@@ -122,6 +123,10 @@ export interface TranscriptionPostProcessingResult {
 }
 
 export interface ProviderTextGeneration {
+  readonly generateSnoozeTime?: (
+    input: SnoozePhraseInput & { readonly cwd: string; readonly modelSelection: ModelSelection },
+  ) => Effect.Effect<{ readonly snoozedUntil: string | null }, TextGenerationError>;
+
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;

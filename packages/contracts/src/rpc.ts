@@ -435,6 +435,8 @@ import {
   TelemetryLockedError,
   ServerUpsertKeybindingInput,
   ServerUpsertKeybindingResult,
+  SnoozePhraseInput,
+  SnoozePhraseResult,
 } from "./server.ts";
 import {
   HostResourcesSnapshot,
@@ -704,6 +706,7 @@ export const WS_METHODS = {
   serverSetTelemetryTier: "server.setTelemetryTier",
   serverReportClientError: "server.reportClientError",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
+  serverResolveSnoozePhrase: "server.resolveSnoozePhrase",
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
@@ -1356,6 +1359,12 @@ const WsServerListTextGeneratorModelsRpc = Rpc.make(WS_METHODS.serverListTextGen
   payload: ListTextGeneratorModelsInput,
   success: ListTextGeneratorModelsResult,
   error: Schema.Union([TextGeneratorError, EnvironmentAuthorizationError]),
+});
+
+const WsServerResolveSnoozePhraseRpc = Rpc.make(WS_METHODS.serverResolveSnoozePhrase, {
+  payload: SnoozePhraseInput,
+  success: SnoozePhraseResult,
+  error: EnvironmentAuthorizationError,
 });
 
 const WsServerPrepareTriageRpc = Rpc.make(WS_METHODS.serverPrepareTriage, {
@@ -2891,6 +2900,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerSetTelemetryTierRpc,
   WsServerReportClientErrorRpc,
   WsServerListTextGeneratorModelsRpc,
+  WsServerResolveSnoozePhraseRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,

@@ -191,6 +191,7 @@ export function ThreadHeader(props: {
       {bar}
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1 }}>
         <CustomSnoozeSheet
+          environmentIds={[thread.environmentId]}
           onClose={() => setCustomFor(null)}
           onSnooze={(until) => void triage.snoozeThread(thread, until)}
         />

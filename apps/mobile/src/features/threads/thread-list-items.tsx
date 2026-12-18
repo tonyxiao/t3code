@@ -1054,6 +1054,7 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       </Menu>
       {customSnoozeOpen ? (
         <CustomSnoozeSheet
+          environmentIds={heading.environmentIds}
           onClose={() => setCustomSnoozeOpen(false)}
           onSnooze={(snoozedUntil) => run({ snoozedUntil })}
         />
@@ -2890,7 +2891,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   return (
     <View collapsable={false} onTouchStart={refreshSnoozeMinute}>
       {customSnoozeOpen && (
-        <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+        <CustomSnoozeSheet
+          environmentIds={[thread.environmentId]}
+          onClose={() => setCustomSnoozeOpen(false)}
+          onSnooze={handleSnooze}
+        />
       )}
       {!primaryAction ? (
         <View style={swipeContainerStyle}>{withMenu(() => {})}</View>

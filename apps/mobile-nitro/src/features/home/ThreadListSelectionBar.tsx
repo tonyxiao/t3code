@@ -130,7 +130,9 @@ export function ThreadListSelectionBar(props: {
   const handleSnoozeSelection = (id: string) => {
     if (id === "snooze:custom") {
       const token = barAliveRef.current;
-      void Actions.chooseCustomSnooze().then((snoozedUntil) => {
+      void Actions.chooseCustomSnooze([
+        ...new Set(plan.snooze.map((thread) => thread.environmentId)),
+      ]).then((snoozedUntil) => {
         if (!token.alive || snoozedUntil === undefined) return;
         onSnoozeRef.current(snoozedUntil);
       });

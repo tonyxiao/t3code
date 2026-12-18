@@ -20,9 +20,9 @@ export function CustomSnoozeDialogHost() {
   useEffect(() => () => finishCustomSnooze(null), []);
   if (!request) return null;
   return (
-    <DialogWindow onWindowClosed={() => finishCustomSnooze(null)}>
+    <DialogWindow onWindowClosed={() => finishCustomSnooze(null, request.id)}>
       <Suspense fallback={null}>
-        <LazyCustomSnoozeDialog />
+        <LazyCustomSnoozeDialog key={request.id} request={request} />
       </Suspense>
     </DialogWindow>
   );

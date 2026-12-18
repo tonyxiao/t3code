@@ -317,7 +317,7 @@ export function ThreadGroupHeader(props: {
     }
     if (!props.canSnooze) return;
     if (id === GROUP_MENU_ACTION_IDS.snoozeCustom) {
-      void chooseCustomSnooze().then((snoozedUntil) => {
+      void chooseCustomSnooze(heading.environmentIds).then((snoozedUntil) => {
         if (snoozedUntil !== undefined) void runThreadGroupHeadingAction(heading, { snoozedUntil });
       });
       return;
