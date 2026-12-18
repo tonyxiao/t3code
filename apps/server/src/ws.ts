@@ -325,6 +325,7 @@ import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReact
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
+import * as SnoozeTime from "./textGeneration/SnoozeTime.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
@@ -2421,6 +2422,7 @@ export const layerServerConfigWsRpc = (options: {
           threadFind: true,
           threadFindProgressive: true,
           threadFindServerSkills: true,
+          snoozePhrases: true,
           secretProviderSettings: true,
           secretReferences: true,
           secretRequestReferences: true,
@@ -3455,6 +3457,7 @@ const layerWsRpc = (
         const secretCheck = yield* SecretCheck.SecretCheck;
         const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
         const textGenerators = yield* TextGenerators.TextGenerators;
+        const snoozeTime = yield* SnoozeTime.SnoozeTime;
         const sourceControlRepositories =
           yield* SourceControlRepositoryService.SourceControlRepositoryService;
         const sourceControlSignIn = yield* SourceControlSignIn.SourceControlSignIn;
@@ -4370,6 +4373,7 @@ const layerWsRpc = (
           [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
           [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
           [WS_METHODS.serverListTextGeneratorModels]: (input) => textGenerators.listModels(input),
+          [WS_METHODS.serverResolveSnoozePhrase]: (input) => snoozeTime.resolve(input),
           [WS_METHODS.serverPrepareTriage]: (input) => triage.prepare(input),
           [WS_METHODS.serverSignalProcess]: (input) => processDiagnostics.signal(input),
           [WS_METHODS.cloudGetRelayClientStatus]: (_input) => relayClient.resolve,

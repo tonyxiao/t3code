@@ -2336,6 +2336,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
     });
     const snapshot = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
     if (snapshot.type !== "snapshot") return yield* Effect.die("Missing initial snapshot");
+    assert.isTrue(snapshot.config.snoozePhrases);
     assert.isUndefined(snapshot.config.providers[0]?.workspaceSnapshots);
     // The cwd snapshot the client fetches carries the catalog, so only command names are sent.
     assert.deepEqual(snapshot.config.providers[0]?.slashCommands, [{ name: "machine-command" }]);

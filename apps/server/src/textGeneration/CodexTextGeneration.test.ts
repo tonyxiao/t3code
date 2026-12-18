@@ -16,7 +16,6 @@ import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
 
 import * as ServerConfig from "../config.ts";
 import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.ts";
-import type * as TextGeneration from "./TextGeneration.ts";
 import { makeCodexTextGeneration } from "./CodexTextGeneration.ts";
 import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
@@ -33,8 +32,8 @@ const layerCodexTextGenerationTest = ServerConfig.ServerConfig.layerTest(process
 interface FakeCodexInput {
   output: string;
   lifecyclePort?: number;
-  requireArg?: string;
-  forbidArg?: string;
+  requireArg?: string | ReadonlyArray<string>;
+  forbidArg?: string | ReadonlyArray<string>;
   mcpServers?: ReadonlyArray<{ name: string; enabled: boolean }> | number;
   requiredCwd?: string;
   requireInstructions?: string;
@@ -130,11 +129,11 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         '  fail("output path is not canonical: " + outputPath, 16);',
         "}",
         'if (check.requireInstructions !== null && !instructions.includes(check.requireInstructions)) fail("missing writer task", 11);',
-        "if (check.requireArg !== null && !originalArgs.includes(` ${check.requireArg} `)) {",
-        '  fail("missing arg: " + check.requireArg, 8);',
+        "for (const required of [check.requireArg].flat()) {",
+        '  if (required !== null && !originalArgs.includes(` ${required} `)) fail("missing arg: " + required, 8);',
         "}",
-        "if (check.forbidArg !== null && originalArgs.includes(` ${check.forbidArg} `)) {",
-        '  fail("forbidden arg: " + check.forbidArg, 9);',
+        "for (const forbidden of [check.forbidArg].flat()) {",
+        '  if (forbidden !== null && originalArgs.includes(` ${forbidden} `)) fail("forbidden arg: " + forbidden, 9);',
         "}",
         'if (outputPath !== null) NodeFS.writeFileSync(outputPath, check.output + "\\n");',
         "",
@@ -159,7 +158,9 @@ function withFakeCodexEnv<A, E, R>(
     defaultModel?: string;
     cliVersion?: string | null;
   },
-  effectFn: (textGeneration: TextGeneration.TextGeneration["Service"]) => Effect.Effect<A, E, R>,
+  effectFn: (
+    textGeneration: Effect.Success<ReturnType<typeof makeCodexTextGeneration>>,
+  ) => Effect.Effect<A, E, R>,
 ) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -188,6 +189,43 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect(
+    "uses Luna without agent tools for custom snooze, even if another model is the default",
+    () =>
+      withFakeCodexEnv(
+        {
+          output: JSON.stringify({ snoozedUntil: "2027-03-01T17:00:00.000Z" }),
+          models: ["gpt-6-astra"],
+          defaultModel: "gpt-6-astra",
+          cliVersion: "0.174.0",
+          launchArgs: "--enable shell_tool --enable=multi_agent_v2",
+          requireArg: [
+            "--model gpt-6-luna",
+            "--ephemeral",
+            "--thread-source snooze_time",
+            "-s read-only",
+            "--output-schema",
+            "--config features.shell_tool=false",
+            "--config features.multi_agent=false",
+            "--config features.multi_agent_v2=false",
+            '--config web_search="disabled"',
+          ],
+          forbidArg: ["--enable shell_tool", "--enable=multi_agent_v2"],
+        },
+        (generation) =>
+          Effect.gen(function* () {
+            const result = yield* generation.generateSnoozeTime({
+              cwd: process.cwd(),
+              modelSelection: createModelSelection(ProviderInstanceId.make("codex"), "gpt-6-luna"),
+              text: "the first business day in March",
+              now: "2026-12-18T01:10:00.000Z",
+              timeZone: "America/Los_Angeles",
+            });
+            expect(result).toEqual({ snoozedUntil: "2027-03-01T17:00:00.000Z" });
+          }),
+      ),
+  );
+
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;

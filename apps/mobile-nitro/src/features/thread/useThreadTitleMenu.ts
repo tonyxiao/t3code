@@ -61,7 +61,10 @@ export function useThreadTitleMenu(
         { title: m(msg({ context: "custom snooze time" })`Custom…`), selected: false },
       ]);
       const preset = choices[index];
-      const until = index === choices.length ? await Actions.chooseCustomSnooze() : preset?.pick();
+      const until =
+        index === choices.length
+          ? await Actions.chooseCustomSnooze([environmentId])
+          : preset?.pick();
       if (!until) {
         if (preset)
           alert(

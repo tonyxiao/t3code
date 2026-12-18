@@ -30,6 +30,7 @@ import { requireNativeModule } from "expo";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { AppState, useWindowDimensions } from "react-native";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -41,8 +42,11 @@ import {
   snoozeDateToPickerDate,
   snoozePickerLabels,
 } from "./customSnoozeDate";
+import { SnoozePhraseField } from "./SnoozePhraseField";
+import { useSnoozePhrase } from "./useSnoozePhrase";
 
 type Props = {
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly onClose: () => void;
   readonly onSnooze: (snoozedUntil: string) => void;
 };
@@ -50,6 +54,7 @@ type Props = {
 const roundedCorner = Shape.RoundedCorner;
 
 const modes = [
+  { value: "phrase", label: msg("Phrase") },
   { value: "date", label: msg("Date and time") },
   { value: "duration", label: msg("Duration") },
 ] as const;
@@ -79,14 +84,21 @@ export function CustomSnoozeSheet(props: Props) {
   const titleTypography = useScaledTextRole("title");
   const bodyTypography = useScaledTextRole("footnote");
   const { width: windowWidth } = useWindowDimensions();
-  const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
+  const phrase = useSnoozePhrase(props);
+  const [mode, setMode] = useState<CustomSnoozeInput["mode"] | "phrase">(
+    phrase.connected ? "phrase" : "date",
+  );
   const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
   const [picker, setPicker] = useState<"date" | "time">("date");
   const [amount, setAmount] = useState(2);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, pending, close } = phrase;
   const pickerLabels = snoozePickerLabels(date, locale, is24Hour);
   const submit = () => {
+    if (mode === "phrase") {
+      void phrase.submit();
+      return;
+    }
     const input: CustomSnoozeInput =
       mode === "date"
         ? { mode, date: localSnoozeDate(date), time: localSnoozeTime(date) }
@@ -137,7 +149,7 @@ export function CustomSnoozeSheet(props: Props) {
     <OverlayPortal>
       <Host colorScheme={themeAppearance} style={{ height: 0, width: 0 }}>
         <BasicAlertDialog
-          onDismissRequest={props.onClose}
+          onDismissRequest={close}
           properties={{ usePlatformDefaultWidth: false }}
           modifiers={[width(Math.min(360, windowWidth - 32))]}
         >
@@ -160,12 +172,17 @@ export function CustomSnoozeSheet(props: Props) {
                     options={modes.map((option) => ({ ...option, label: m(option.label) }))}
                     selected={mode}
                     onSelect={(value) => {
+                      if (pending) return;
                       setMode(value);
                       setError(null);
                     }}
                   />
                 </RNHostView>
-                {mode === "date" ? (
+                {mode === "phrase" ? (
+                  <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
+                    <SnoozePhraseField {...phrase} submit={submit} />
+                  </RNHostView>
+                ) : mode === "date" ? (
                   <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
                     <SegmentedControl
                       variant="card"
@@ -197,7 +214,7 @@ export function CustomSnoozeSheet(props: Props) {
                     }}
                   />
                 </Column>
-              ) : (
+              ) : mode === "duration" ? (
                 <Column
                   verticalArrangement={{ spacedBy: 16 }}
                   modifiers={[fillMaxWidth(), padding(24, 8, 24, 16)]}
@@ -242,7 +259,7 @@ export function CustomSnoozeSheet(props: Props) {
                     />
                   </RNHostView>
                 </Column>
-              )}
+              ) : null}
               <Column
                 verticalArrangement={{ spacedBy: 16 }}
                 modifiers={[fillMaxWidth(), padding(24, 8, 24, 24)]}
@@ -254,17 +271,20 @@ export function CustomSnoozeSheet(props: Props) {
                 ) : null}
                 <Row horizontalArrangement="end" modifiers={[fillMaxWidth()]}>
                   <TextButton
-                    onClick={props.onClose}
+                    onClick={close}
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
                     <Text style={bodyTypography}>{gt`Cancel`}</Text>
                   </TextButton>
                   <TextButton
                     onClick={submit}
+                    enabled={!pending && (mode !== "phrase" || !!phrase.text.trim())}
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
                     <Text style={bodyTypography}>
-                      {gt({ context: "verb, confirm button" })`Snooze`}
+                      {pending
+                        ? gt`Interpreting…`
+                        : gt({ context: "verb, confirm button" })`Snooze`}
                     </Text>
                   </TextButton>
                 </Row>

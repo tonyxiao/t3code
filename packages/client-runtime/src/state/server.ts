@@ -10,6 +10,8 @@ import {
   type DesktopUpdateChannel,
   type EnvironmentId,
   type ProjectId,
+  MAX_SNOOZE_PHRASE_LENGTH,
+  type SnoozePhraseResult,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   type ServerConfig,
   type ServerFeatureFlags,
@@ -53,6 +55,7 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
   createEnvironmentSubscriptionAtomFamily,
   createRuntimeCommand,
+  runAtomCommand,
 } from "./runtime.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -91,6 +94,41 @@ import {
   makeServerConfigValueResolver,
   resolveServerWelcomeState,
 } from "./environmentServers.ts";
+
+type SnoozePhraseFailure =
+  | Exclude<SnoozePhraseResult, { readonly kind: "resolved" }>["kind"]
+  | "offline"
+  | "unsupported"
+  | "forbidden"
+  | "request-failed"
+  | "too-long";
+
+type SnoozePhraseSubmission =
+  | Extract<SnoozePhraseResult, { readonly kind: "resolved" }>
+  | { readonly kind: SnoozePhraseFailure };
+
+export function snoozePhraseFailureMessage(failure: SnoozePhraseFailure, m: M): string {
+  switch (failure) {
+    case "invalid":
+      return m(msg("Enter a future time, or choose a date and time."));
+    case "luna-unavailable":
+      return m(msg("Luna is unavailable here. Try a simpler phrase or choose a date and time."));
+    case "luna-failed":
+      return m(msg("Luna couldn’t interpret this phrase. Try again or choose a date and time."));
+    case "log-unavailable":
+      return m(msg("Couldn’t save this phrase. Try again or choose a date and time."));
+    case "offline":
+      return m(msg("Connect to the environment to use a phrase. Date and duration work offline."));
+    case "unsupported":
+      return m(msg("Update the environment’s server to snooze with a phrase."));
+    case "forbidden":
+      return m(msg("This connection cannot change threads."));
+    case "request-failed":
+      return m(msg("Couldn’t submit this phrase. Check the connection and try again."));
+    case "too-long":
+      return m(msg("Enter a shorter time phrase."));
+  }
+}
 
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
 export {
@@ -1492,8 +1530,64 @@ export function createServerEnvironmentAtoms<R, E>(
       ).pipe(Atom.withLabel("environment-data:server:workflows:about-everywhere")),
   );
 
+  const resolveSnoozePhrase = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:server:resolve-snooze-phrase",
+    tag: WS_METHODS.serverResolveSnoozePhrase,
+  });
+
   return {
     configValueAtom,
+    async submitSnoozePhrase(
+      registry: AtomRegistry.AtomRegistry,
+      request: {
+        readonly environmentIds: ReadonlyArray<EnvironmentId>;
+        readonly connectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
+        readonly text: string;
+        readonly signal?: AbortSignal;
+      },
+    ): Promise<SnoozePhraseSubmission> {
+      if (!request.text.trim()) return { kind: "invalid" };
+      if (request.text.length > MAX_SNOOZE_PHRASE_LENGTH) return { kind: "too-long" };
+      const connected = request.environmentIds.filter((id) =>
+        request.connectedEnvironmentIds.includes(id),
+      );
+      if (connected.length === 0) return { kind: "offline" };
+      const supported = connected.filter(
+        (id) => registry.get(configValueAtom(id))?.snoozePhrases === true,
+      );
+      if (supported.length === 0) return { kind: "unsupported" };
+      const environmentId = supported.find((id) =>
+        registry.get(resolveSnoozePhrase.permissionAtom(id)),
+      );
+      if (environmentId === undefined) return { kind: "forbidden" };
+      const result = await runAtomCommand(
+        registry,
+        resolveSnoozePhrase,
+        {
+          environmentId,
+          input: {
+            text: request.text,
+            now: DateTime.formatIso(DateTime.nowUnsafe()),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
+        },
+        {
+          reportFailure: false,
+          reportDefect: false,
+          ...(request.signal ? { signal: request.signal } : {}),
+        },
+      );
+      if (result._tag === "Failure") return { kind: "request-failed" };
+      if (
+        result.value.kind === "resolved" &&
+        !DateTime.isGreaterThan(
+          DateTime.makeUnsafe(result.value.snoozedUntil),
+          DateTime.nowUnsafe(),
+        )
+      )
+        return { kind: "invalid" };
+      return result.value;
+    },
     skillMentionsAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:run-storage-cleanup",

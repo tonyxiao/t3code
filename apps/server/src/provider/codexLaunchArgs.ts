@@ -84,8 +84,16 @@ const omitFeatureEnables = (args: ReadonlyArray<string>, features: ReadonlySet<s
     return !(args[index - 1] === "--enable" && features.has(arg));
   });
 
-export const codexExecLaunchArgs = (launchArgs?: string) =>
-  omitFeatureEnables(filterLaunchArgs(launchArgs, EXEC_FILTER), EXEC_DISABLED_FEATURES);
+export const codexExecLaunchArgs = (
+  launchArgs?: string,
+  additionalDisabledFeatures?: ReadonlyArray<string>,
+) =>
+  omitFeatureEnables(
+    filterLaunchArgs(launchArgs, EXEC_FILTER),
+    additionalDisabledFeatures
+      ? new Set([...EXEC_DISABLED_FEATURES, ...additionalDisabledFeatures])
+      : EXEC_DISABLED_FEATURES,
+  );
 
 export const codexMcpListLaunchArgs = (launchArgs?: string) =>
   omitFeatureEnables(filterLaunchArgs(launchArgs, MCP_LIST_FILTER), MCP_LIST_DISABLED_FEATURES);

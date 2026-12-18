@@ -14457,5 +14457,17 @@
   "1200e62a6d540c14": [["hop"], " · Sin comprobar"],
   "35191466396e93e0": ["+", ["percent"], " % ahora"],
   "eb1790e015a8b351": ["+", ["percent"], " % Se restablece en un momento"],
-  "8e371011c030c973": ["+", ["percent"], " % en ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], " % en ", ["duration"]],
+  "dfa3bc9e96cc0795": "Phrase",
+  "9fbb3d2dd833e0b3": "Wake time",
+  "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
+  "442463494a7c50b5": "Enter a future time, or choose a date and time.",
+  "ee10d3b54daf5149": "Luna is unavailable here. Try a simpler phrase or choose a date and time.",
+  "472594c9decc0cc1": "Luna couldn’t interpret this phrase. Try again or choose a date and time.",
+  "334d03fd2847363e": "Couldn’t save this phrase. Try again or choose a date and time.",
+  "d710089f80c0ed2c": "Connect to the environment to use a phrase. Date and duration work offline.",
+  "95a9668b1319dea9": "Update the environment’s server to snooze with a phrase.",
+  "ccaa25aab1b70b85": "Couldn’t submit this phrase. Check the connection and try again.",
+  "d64f9d8eac5bdfa4": "Enter a shorter time phrase.",
+  "7f39be70c2170137": "Interpreting…"
 }

@@ -686,6 +686,7 @@ function ThreadListSelectionBar(props: {
     <>
       {customSnoozeOpen ? (
         <CustomSnoozeSheet
+          environmentIds={[...new Set(plan.snooze.map((thread) => thread.environmentId))]}
           onClose={() => setCustomSnoozeOpen(false)}
           onSnooze={(snoozedUntil) => {
             setCustomSnoozeOpen(false);

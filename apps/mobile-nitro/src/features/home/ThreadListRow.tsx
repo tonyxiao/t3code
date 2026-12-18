@@ -1419,7 +1419,7 @@ function ThreadListRowView(props: ThreadRowData) {
         return;
       }
       case "snooze:custom":
-        return Actions.chooseCustomSnooze().then((snoozedUntil) =>
+        return Actions.chooseCustomSnooze([thread.environmentId]).then((snoozedUntil) =>
           snoozedUntil === undefined ? false : Actions.snoozeThread(thread, snoozedUntil),
         );
     }

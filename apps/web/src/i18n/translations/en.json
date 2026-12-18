@@ -23448,5 +23448,17 @@
   "73002d07c97d5cdf": "Reset shared panel width to default",
   "7617d40445b3d64c": "Use the same right panel width in every thread",
   "1774ab1bf4f8947d": "Shared panel width",
-  "0a29678f5952bd2d": "right side panel diff changes browser resize size every all threads"
+  "0a29678f5952bd2d": "right side panel diff changes browser resize size every all threads",
+  "442463494a7c50b5": "Enter a future time, or choose a date and time.",
+  "ee10d3b54daf5149": "Luna is unavailable here. Try a simpler phrase or choose a date and time.",
+  "472594c9decc0cc1": "Luna couldn’t interpret this phrase. Try again or choose a date and time.",
+  "334d03fd2847363e": "Couldn’t save this phrase. Try again or choose a date and time.",
+  "d710089f80c0ed2c": "Connect to the environment to use a phrase. Date and duration work offline.",
+  "95a9668b1319dea9": "Update the environment’s server to snooze with a phrase.",
+  "ccaa25aab1b70b85": "Couldn’t submit this phrase. Check the connection and try again.",
+  "d64f9d8eac5bdfa4": "Enter a shorter time phrase.",
+  "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
+  "cf50e05aabb4ec76": "Phrase",
+  "ee7d0537150bcdeb": "Wake time",
+  "8835d6b30fe34786": "Interpreting…"
 }

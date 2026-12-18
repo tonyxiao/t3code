@@ -2663,7 +2663,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   return (
     <View collapsable={false}>
       {customSnoozeOpen && (
-        <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+        <CustomSnoozeSheet
+          environmentIds={[thread.environmentId]}
+          onClose={() => setCustomSnoozeOpen(false)}
+          onSnooze={handleSnooze}
+        />
       )}
       {!primaryAction ? (
         <View style={swipeContainerStyle}>{withMenu(() => {})}</View>

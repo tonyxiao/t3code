@@ -1,6 +1,8 @@
-import { useId, useRef, useState } from "react";
-import { T, useGT } from "gt-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { T, useGT, useMessages } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
+import { MAX_SNOOZE_PHRASE_LENGTH, type EnvironmentId } from "@t3tools/contracts";
+import { snoozePhraseFailureMessage } from "@t3tools/client-runtime/state/server";
 import { finishCustomSnooze } from "./customSnoozeDialogStore";
 import {
   localSnoozeDate,
@@ -14,6 +16,9 @@ import { Calendar } from "./ui/calendar";
 import { weekStartsOn } from "../timestampFormat";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useFormattingLocale } from "../i18n/I18nProvider";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { useConnectedEnvironmentIds } from "../state/environments";
+import { serverEnvironment } from "../state/server";
 import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -42,8 +47,13 @@ function startOfLocalDay(ms: number) {
   return day;
 }
 
-export function CustomSnoozeDialog() {
+export function CustomSnoozeDialog({
+  request,
+}: {
+  readonly request: { readonly id: number; readonly environmentIds: ReadonlyArray<EnvironmentId> };
+}) {
   const gt = useGT();
+  const m = useMessages();
   const locale = useFormattingLocale();
   const id = useId();
   const navigate = useNavigate();
@@ -51,7 +61,17 @@ export function CustomSnoozeDialog() {
   const nowMinute = useNowMinute();
   // Follows the clock so a dialog left open past midnight stops offering yesterday.
   const today = startOfLocalDay(Date.parse(`${nowMinute}Z`));
-  const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
+  const connectedEnvironmentIds = useConnectedEnvironmentIds();
+  const [mode, setMode] = useState<CustomSnoozeInput["mode"] | "phrase">(() =>
+    request.environmentIds.some((environmentId) => connectedEnvironmentIds.includes(environmentId))
+      ? "phrase"
+      : "date",
+  );
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState(false);
+  const phraseRequest = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Abort the request when this dialog closes or another replaces it.
+  useEffect(() => () => phraseRequest.current?.abort(), []);
   const [date, setDate] = useState(initial);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [time, setTime] = useState(localSnoozeTime(initial));
@@ -61,13 +81,39 @@ export function CustomSnoozeDialog() {
   const amountInputRef = useRef<HTMLInputElement>(null);
   // Base UI reports no number for text it can't parse, so remember what was typed since the last one.
   const unparsedAmounts = useRef(new Set<string>());
-  const input: CustomSnoozeInput =
-    mode === "date" ? { mode, date: localSnoozeDate(date), time } : { mode, amount, unit };
+  const close = () => {
+    phraseRequest.current?.abort();
+    finishCustomSnooze(null, request.id);
+  };
+  const submitPhrase = async () => {
+    if (phraseRequest.current || !text.trim()) return;
+    const controller = new AbortController();
+    phraseRequest.current = controller;
+    setPending(true);
+    setError(null);
+    try {
+      const result = await serverEnvironment.submitSnoozePhrase(appAtomRegistry, {
+        environmentIds: request.environmentIds,
+        connectedEnvironmentIds,
+        text,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (result.kind === "resolved") {
+        finishCustomSnooze({ snoozedUntil: result.snoozedUntil }, request.id);
+      } else {
+        setError(snoozePhraseFailureMessage(result.kind, m));
+      }
+    } finally {
+      phraseRequest.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  };
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) finishCustomSnooze(null);
+        if (!open) close();
       }}
     >
       <DialogPopup className="sm:max-w-md">
@@ -75,6 +121,14 @@ export function CustomSnoozeDialog() {
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
+            if (mode === "phrase") {
+              void submitPhrase();
+              return;
+            }
+            const input: CustomSnoozeInput =
+              mode === "date"
+                ? { mode, date: localSnoozeDate(date), time }
+                : { mode, amount, unit };
             const unparsed = unparsedAmounts.current.has(amountInputRef.current?.value ?? "");
             // Base UI redisplays the stored amount after blur, so drop it or a second submit reuses it.
             if (unparsed) setAmount("");
@@ -87,7 +141,7 @@ export function CustomSnoozeDialog() {
               );
               return;
             }
-            finishCustomSnooze({ snoozedUntil });
+            finishCustomSnooze({ snoozedUntil }, request.id);
           }}
         >
           <DialogHeader>
@@ -104,12 +158,17 @@ export function CustomSnoozeDialog() {
                 aria-label={gt`Schedule type`}
                 className="w-full *:flex-1"
                 value={[mode]}
+                disabled={pending}
                 onValueChange={(next) => {
                   const value = next[0];
-                  if (value === "date" || value === "duration") setMode(value);
+                  if (value === "date" || value === "duration" || value === "phrase")
+                    setMode(value);
                   setError(null);
                 }}
               >
+                <Toggle value="phrase">
+                  <T>Phrase</T>
+                </Toggle>
                 <Toggle value="date">
                   <T>Date and time</T>
                 </Toggle>
@@ -118,7 +177,26 @@ export function CustomSnoozeDialog() {
                 </Toggle>
               </ToggleGroup>
               <div className="flex flex-col gap-4">
-                {mode === "date" ? (
+                {mode === "phrase" ? (
+                  <Label className="flex min-w-0 flex-col items-stretch" htmlFor={`${id}-phrase`}>
+                    <T>Wake time</T>
+                    <Input
+                      id={`${id}-phrase`}
+                      autoFocus
+                      required
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={MAX_SNOOZE_PHRASE_LENGTH}
+                      value={text}
+                      readOnly={pending}
+                      placeholder={gt`e.g. tomorrow at 9am`}
+                      onChange={(event) => {
+                        setText(event.currentTarget.value);
+                        setError(null);
+                      }}
+                    />
+                  </Label>
+                ) : mode === "date" ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="flex min-w-0 flex-col gap-2">
                       <Label htmlFor={`${id}-date`}>
@@ -248,7 +326,7 @@ export function CustomSnoozeDialog() {
               variant="ghost-muted"
               className="sm:mr-auto"
               onClick={() => {
-                finishCustomSnooze(null);
+                close();
                 void navigate({
                   to: "/settings/threads",
                   hash: "snooze-options",
@@ -258,11 +336,11 @@ export function CustomSnoozeDialog() {
               <Settings2Icon />
               <T>Edit snooze options</T>
             </Button>
-            <Button type="button" variant="outline" onClick={() => finishCustomSnooze(null)}>
+            <Button type="button" variant="outline" onClick={close}>
               <T>Cancel</T>
             </Button>
-            <Button type="submit">
-              <T context="verb">Snooze</T>
+            <Button type="submit" disabled={pending || (mode === "phrase" && !text.trim())}>
+              {pending ? <T>Interpreting…</T> : <T context="verb">Snooze</T>}
             </Button>
           </DialogFooter>
         </form>

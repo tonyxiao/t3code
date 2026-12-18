@@ -32,11 +32,15 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { StandaloneStack } from "../layout/nested-stacks";
 import { ScrollView, useWindowDimensions, View } from "react-native";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { SnoozePhraseField } from "./SnoozePhraseField";
+import { useSnoozePhrase } from "./useSnoozePhrase";
 
 const durationAmounts = Array.from({ length: 99 }, (_, index) => index + 1);
 const modes = [
+  { value: "phrase", label: msg("Phrase") },
   { value: "date", label: msg("Date and time") },
   { value: "duration", label: msg("Duration") },
 ] as const;
@@ -47,26 +51,34 @@ const units = [
 ] as const;
 
 export function CustomSnoozeSheet(props: {
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly onClose: () => void;
   readonly onSnooze: (snoozedUntil: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { width, height } = useWindowDimensions();
-  const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
+  const phrase = useSnoozePhrase(props);
+  const [mode, setMode] = useState<CustomSnoozeInput["mode"] | "phrase">(
+    phrase.connected ? "phrase" : "date",
+  );
   const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
   const [amount, setAmount] = useState(2);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, pending, close } = phrase;
   const { themeVariables: colors, themeAppearance } = useAppearancePreferences();
   const popoverWidth = Math.min(360, width - 32);
-  const popoverHeight = Math.min(error ? 364 : 324, height - 96);
+  const popoverHeight = Math.min(mode === "phrase" ? 240 : error ? 364 : 324, height - 96);
   const updateDate = (value: Date) => {
     setDate(value);
     setError(null);
   };
 
   const submit = () => {
+    if (mode === "phrase") {
+      void phrase.submit();
+      return;
+    }
     const input: CustomSnoozeInput =
       mode === "date"
         ? { mode, date: localSnoozeDate(date), time: localSnoozeTime(date) }
@@ -93,7 +105,7 @@ export function CustomSnoozeSheet(props: {
       <Popover
         isPresented
         onIsPresentedChange={(presented) => {
-          if (!presented) props.onClose();
+          if (!presented) close();
         }}
       >
         <Popover.Trigger>
@@ -105,8 +117,10 @@ export function CustomSnoozeSheet(props: {
           <SnoozePopoverNavigation
             width={popoverWidth}
             height={popoverHeight}
-            onClose={props.onClose}
+            onClose={close}
             onSubmit={submit}
+            pending={pending}
+            disabled={mode === "phrase" && !phrase.text.trim()}
           >
             <Host
               matchContents={{ vertical: true }}
@@ -120,7 +134,8 @@ export function CustomSnoozeSheet(props: {
                 <Picker
                   label={gt`Snooze mode`}
                   selection={mode}
-                  onSelectionChange={(value: CustomSnoozeInput["mode"]) => {
+                  onSelectionChange={(value: typeof mode) => {
+                    if (pending) return;
                     setMode(value);
                     setError(null);
                   }}
@@ -132,7 +147,11 @@ export function CustomSnoozeSheet(props: {
                     </Text>
                   ))}
                 </Picker>
-                {mode === "date" ? (
+                {mode === "phrase" ? (
+                  <RNHostView matchContents={{ vertical: true }}>
+                    <SnoozePhraseField {...phrase} submit={submit} />
+                  </RNHostView>
+                ) : mode === "date" ? (
                   <DatePicker
                     title={gt`Snooze until`}
                     selection={date}
@@ -221,6 +240,8 @@ function SnoozePopoverNavigation(props: {
   readonly height: number;
   readonly onClose: () => void;
   readonly onSubmit: () => void;
+  readonly pending: boolean;
+  readonly disabled: boolean;
   readonly children: ReactNode;
 }) {
   const gt = useGT();
@@ -236,11 +257,14 @@ function SnoozePopoverNavigation(props: {
               confirm={{
                 label: gt({ context: "verb, confirm button" })`Snooze`,
                 onPress: props.onSubmit,
+                loading: props.pending,
+                disabled: props.disabled,
               }}
             />
             <ScrollView
               contentInsetAdjustmentBehavior="automatic"
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
               {props.children}
             </ScrollView>

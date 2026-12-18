@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./customSnooze": "./src/customSnooze.ts",
     "./forkV2State": "./src/forkV2State.ts",
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",

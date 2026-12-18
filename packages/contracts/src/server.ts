@@ -1111,6 +1111,30 @@ export const ServerFeatureFlags = Schema.Struct({
 });
 export type ServerFeatureFlags = typeof ServerFeatureFlags.Type;
 
+export const MAX_SNOOZE_PHRASE_LENGTH = 512;
+export const SnoozePhraseInput = Schema.Struct({
+  text: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_SNOOZE_PHRASE_LENGTH)),
+  now: IsoDateTime.check(Schema.isMaxLength(40)),
+  timeZone: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+});
+export type SnoozePhraseInput = typeof SnoozePhraseInput.Type;
+
+export const SnoozePhraseResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("resolved"),
+    snoozedUntil: IsoDateTime,
+    source: Schema.Literals(["deterministic", "luna"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("invalid"),
+    source: Schema.Literals(["deterministic", "luna"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["luna-unavailable", "luna-failed", "log-unavailable"]),
+  }),
+]);
+export type SnoozePhraseResult = typeof SnoozePhraseResult.Type;
+
 export const ServerConfig = Schema.Struct({
   environment: ExecutionEnvironmentDescriptor,
   auth: ServerAuthDescriptor,
@@ -1152,6 +1176,8 @@ export const ServerConfig = Schema.Struct({
   threadFindProgressive: Schema.optionalKey(Schema.Boolean),
   /** Server resolves skill labels from its provider catalog when `searchThread` omits `skills`. */
   threadFindServerSkills: Schema.optionalKey(Schema.Boolean),
+  /** Typed custom snooze phrases can be resolved and logged on this server. */
+  snoozePhrases: Schema.optionalKey(Schema.Boolean),
   featureFlags: Schema.optionalKey(ServerFeatureFlags),
   /** Settings patches may carry `secretProviders`; older servers drop the key without an error. */
   secretProviderSettings: Schema.optionalKey(Schema.Boolean),

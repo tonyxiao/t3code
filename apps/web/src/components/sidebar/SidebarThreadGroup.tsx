@@ -575,7 +575,7 @@ export function SidebarThreadGroup(props: {
                 {presets.length ? <MenuSeparator /> : null}
                 <MenuItem
                   onClick={async () => {
-                    const choice = await requestCustomSnooze();
+                    const choice = await requestCustomSnooze([environmentId]);
                     if (choice) props.onSnooze(choice);
                   }}
                 >

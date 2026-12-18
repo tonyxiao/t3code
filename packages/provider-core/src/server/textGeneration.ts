@@ -4,6 +4,7 @@ import type {
   ModelSelection,
   ProjectId,
   PullRequestReviewGuide,
+  SnoozePhraseInput,
   TextGenerationError,
 } from "@t3tools/contracts";
 import type * as Duration from "effect/Duration";
@@ -122,6 +123,10 @@ export interface TranscriptionPostProcessingResult {
 }
 
 export interface ProviderTextGeneration {
+  readonly generateSnoozeTime?: (
+    input: SnoozePhraseInput & { readonly cwd: string; readonly modelSelection: ModelSelection },
+  ) => Effect.Effect<{ readonly snoozedUntil: string | null }, TextGenerationError>;
+
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;

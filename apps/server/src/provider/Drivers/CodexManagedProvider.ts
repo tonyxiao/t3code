@@ -394,6 +394,8 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         "generateTranscriptionPostProcessing",
         nativeGeneration.generateTranscriptionPostProcessing(value),
       ),
+    generateSnoozeTime: (value) =>
+      protect("generateSnoozeTime", nativeGeneration.generateSnoozeTime(value)),
   };
   return {
     instanceId,

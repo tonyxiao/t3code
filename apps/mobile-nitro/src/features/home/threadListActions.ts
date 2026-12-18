@@ -1,6 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { snoozePhraseFailureMessage } from "@t3tools/client-runtime/state/server";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { getThreadListOrderedSection } from "@t3tools/client-runtime/state/thread-list";
 import {
@@ -12,7 +13,7 @@ import {
 import { canSnooze, resolveCustomSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural } from "gt-i18n";
@@ -21,7 +22,7 @@ import { m } from "../../i18n/messages.ts";
 import { readPreferences } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentSession, readEnvironmentScope } from "../../state/server.ts";
+import { environmentSession, readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
 import {
   connectedEnvironmentIdsAtom,
   environmentServerConfigsAtom,
@@ -390,16 +391,37 @@ const SNOOZE_UNITS = [
   { unit: "days", title: msg("Days"), prompt: msg("Snooze for how many days?") },
 ] as const;
 
-/**
- * apps/mobile's CustomSnoozeSheet: a date and time, or a duration from now. Resolves the wake
- * time, or undefined when cancelled.
- */
-export async function chooseCustomSnooze(): Promise<string | undefined> {
+export async function chooseCustomSnooze(
+  environmentIds: ReadonlyArray<EnvironmentId>,
+): Promise<string | undefined> {
   const mode = await chooseOption(m(msg("Custom snooze")), [
+    { title: m(msg("Phrase")), selected: false },
     { title: m(msg("Date and time")), selected: false },
     { title: m(msg("Duration")), selected: false },
   ]);
   if (mode === 0) {
+    let text = "";
+    let message: string | undefined;
+    for (;;) {
+      const entered = await prompt({
+        title: m(msg("Wake time")),
+        ...(message === undefined ? {} : { message }),
+        placeholder: m(msg("e.g. tomorrow at 9am")),
+        initialValue: text,
+        confirmText: m(msg({ context: "verb, confirm button" })`Snooze`),
+      });
+      if (entered === undefined) return undefined;
+      text = entered;
+      const result = await serverEnvironment.submitSnoozePhrase(appAtomRegistry, {
+        environmentIds,
+        connectedEnvironmentIds: appAtomRegistry.get(connectedEnvironmentIdsAtom),
+        text,
+      });
+      if (result.kind === "resolved") return result.snoozedUntil;
+      message = snoozePhraseFailureMessage(result.kind, m);
+    }
+  }
+  if (mode === 1) {
     const now = new Date();
     return pickDate({
       title: m(msg("Snooze until")),
@@ -408,7 +430,7 @@ export async function chooseCustomSnooze(): Promise<string | undefined> {
       minimum: now,
     });
   }
-  if (mode !== 1) return undefined;
+  if (mode !== 2) return undefined;
   const unit =
     SNOOZE_UNITS[
       await chooseOption(

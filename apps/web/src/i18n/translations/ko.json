@@ -22501,5 +22501,17 @@
   "0a29678f5952bd2d": "오른쪽 사이드 패널 diff 변경 사항 브라우저 크기 조절 크기 모든 각 스레드 panel width",
   "b782e83d7a9d58a7": "모든 스레드에서 동일한 오른쪽 패널 너비를 사용합니다. 끄면 각 스레드가 자체 너비를 유지합니다.",
   "73002d07c97d5cdf": "공유 패널 너비 기본값으로 재설정",
-  "7617d40445b3d64c": "모든 스레드에서 동일한 오른쪽 패널 너비 사용"
+  "7617d40445b3d64c": "모든 스레드에서 동일한 오른쪽 패널 너비 사용",
+  "442463494a7c50b5": "Enter a future time, or choose a date and time.",
+  "ee10d3b54daf5149": "Luna is unavailable here. Try a simpler phrase or choose a date and time.",
+  "472594c9decc0cc1": "Luna couldn’t interpret this phrase. Try again or choose a date and time.",
+  "334d03fd2847363e": "Couldn’t save this phrase. Try again or choose a date and time.",
+  "d710089f80c0ed2c": "Connect to the environment to use a phrase. Date and duration work offline.",
+  "95a9668b1319dea9": "Update the environment’s server to snooze with a phrase.",
+  "ccaa25aab1b70b85": "Couldn’t submit this phrase. Check the connection and try again.",
+  "d64f9d8eac5bdfa4": "Enter a shorter time phrase.",
+  "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
+  "cf50e05aabb4ec76": "Phrase",
+  "ee7d0537150bcdeb": "Wake time",
+  "8835d6b30fe34786": "Interpreting…"
 }
