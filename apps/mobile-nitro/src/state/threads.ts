@@ -14,6 +14,7 @@ import {
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
   createEnvironmentThreadStateAtoms,
+  createRunningThreadKeepAliveAtom,
   startIdleThreadPageSaver,
   createOlderSettledThreadAtoms,
   createThreadEnvironmentAtoms,
@@ -487,6 +488,12 @@ export function warmThread(input: {
 }): () => void {
   return appAtomRegistry.mount(threadStateAtom(input.environmentId, input.threadId));
 }
+
+export const runningThreadKeepAliveAtom = createRunningThreadKeepAliveAtom({
+  catalogValueAtom: environmentCatalog.catalogValueAtom,
+  threadsAtom: environmentThreadShells.environmentThreadsAtom,
+  stateAtom: threadStateAtom,
+});
 
 /** Saves each listed thread's latest page as it stops working, whatever screen shows. */
 export const installIdleThreadPages = () =>

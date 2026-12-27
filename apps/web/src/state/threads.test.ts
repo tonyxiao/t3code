@@ -10,6 +10,7 @@ import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/conn
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
+  createRunningThreadKeepAliveAtom,
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
   ThreadSyncError,
@@ -37,11 +38,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveBackgroundThreadRequest } from "../components/backgroundThreadAnnouncement";
 import { desktopLocalConnectionId } from "../connection/desktopLocal";
 import { makeThreadProjectionFixture } from "../test-fixtures";
-import {
-  createLocalKeepAliveEnvironmentIdsAtom,
-  createRunningThreadKeepAliveAtom,
-  localKeepAliveEnvironmentIds,
-} from "./threads";
 
 const LOCAL = EnvironmentId.make("local");
 const WSL = EnvironmentId.make("local-wsl");
@@ -51,13 +47,6 @@ const SSH = EnvironmentId.make("ssh");
 const NOW = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
 
 type Status = "running" | "starting" | "preparing" | "queued" | "waiting" | "idle";
-function shell(id: string, status: Status | null) {
-  return { id: ThreadId.make(id), status: status ?? "idle" } satisfies Pick<
-    OrchestrationV2ThreadShell,
-    "id" | "status"
-  >;
-}
-
 function fullShell(
   id: string,
   status: Status,
@@ -222,7 +211,7 @@ function sshEntry(environmentId: EnvironmentId): readonly [EnvironmentId, Connec
   ];
 }
 
-function makeHarness(environmentIdsAtom?: Atom.Atom<ReadonlyArray<EnvironmentId>>) {
+function makeHarness(initialCatalog = catalogState([primaryEntry(LOCAL), relayEntry(REMOTE)])) {
   const tasks: Array<() => void> = [];
   const registry = AtomRegistry.make({
     scheduleTask: (task) => {
@@ -233,13 +222,9 @@ function makeHarness(environmentIdsAtom?: Atom.Atom<ReadonlyArray<EnvironmentId>
   const flush = () => {
     for (let task = tasks.shift(); task !== undefined; task = tasks.shift()) task();
   };
-  const environmentIds = Atom.make<ReadonlyArray<EnvironmentId>>([LOCAL, REMOTE]).pipe(
-    Atom.keepAlive,
-  );
+  const catalog = Atom.make(initialCatalog).pipe(Atom.keepAlive);
   const threads = Atom.family((_environmentId: EnvironmentId) =>
-    Atom.make<ReadonlyArray<Pick<OrchestrationV2ThreadShell, "id" | "status">>>([]).pipe(
-      Atom.keepAlive,
-    ),
+    Atom.make<ReadonlyArray<OrchestrationV2ThreadShell>>([]).pipe(Atom.keepAlive),
   );
   const keys = new Set<string>();
   const states = Atom.family((_key: string) =>
@@ -253,14 +238,14 @@ function makeHarness(environmentIdsAtom?: Atom.Atom<ReadonlyArray<EnvironmentId>
     return states(key);
   };
   const keepAlive = createRunningThreadKeepAliveAtom({
-    environmentIdsAtom: environmentIdsAtom ?? environmentIds,
+    catalogValueAtom: catalog,
     threadsAtom: threads,
     stateAtom,
   });
   registry.mount(keepAlive);
   return {
     registry,
-    environmentIds,
+    catalog,
     threads,
     stateAtom,
     keepAlive,
@@ -271,77 +256,38 @@ function makeHarness(environmentIdsAtom?: Atom.Atom<ReadonlyArray<EnvironmentId>
   };
 }
 
-describe("localKeepAliveEnvironmentIds", () => {
-  it("selects only enabled desktop-local environments and excludes remote, relay, and ssh targets", () => {
-    const disabledLocal = EnvironmentId.make("disabled-local");
-    const unsupportedLocal = EnvironmentId.make("unsupported-local");
-    const catalog = catalogState([
-      primaryEntry(LOCAL),
-      bearerEntry(WSL, desktopLocalConnectionId("wsl-ubuntu"), "http://127.0.0.1:4100"),
-      primaryEntry(disabledLocal, { enabled: false }),
-      bearerEntry(unsupportedLocal, desktopLocalConnectionId("wsl-old"), "http://127.0.0.1:4101", {
-        unsupportedReason: "Server version mismatch",
-      }),
-      bearerEntry(REMOTE, "direct-remote", "https://remote.example.com"),
-      relayEntry(RELAY),
-      sshEntry(SSH),
-    ]);
-
-    expect(localKeepAliveEnvironmentIds(catalog)).toEqual([LOCAL, WSL]);
-  });
-
-  it("keeps the derived atom reference stable across remote catalog changes", () => {
-    const registry = AtomRegistry.make();
-    const catalogAtom = Atom.make(catalogState([primaryEntry(LOCAL), relayEntry(RELAY)])).pipe(
-      Atom.keepAlive,
-    );
-    const localIdsAtom = createLocalKeepAliveEnvironmentIdsAtom(catalogAtom);
-
-    const first = registry.get(localIdsAtom);
-    expect(first).toEqual([LOCAL]);
-
-    registry.set(
-      catalogAtom,
-      catalogState([primaryEntry(LOCAL), relayEntry(RELAY), sshEntry(SSH)]),
-    );
-    expect(registry.get(localIdsAtom)).toBe(first);
-
-    registry.set(
-      catalogAtom,
-      catalogState([
-        primaryEntry(LOCAL),
-        bearerEntry(WSL, desktopLocalConnectionId("wsl-ubuntu"), "http://127.0.0.1:4100"),
-      ]),
-    );
-    expect(registry.get(localIdsAtom)).toEqual([LOCAL, WSL]);
-    registry.dispose();
-  });
-});
-
 describe("createRunningThreadKeepAliveAtom", () => {
   it("keeps running threads open across shell updates and thread view visits", () => {
     const h = makeHarness();
-    h.registry.set(h.threads(LOCAL), [shell("a", "running"), shell("b", "idle"), shell("c", null)]);
-    h.registry.set(h.threads(REMOTE), [shell("d", "starting")]);
-    expect(h.openStreams()).toEqual(["local:a", "remote:d"]);
+    h.registry.set(h.threads(LOCAL), [
+      fullShell("a", "running"),
+      fullShell("b", "idle"),
+      fullShell("c", "idle"),
+    ]);
+    h.registry.set(h.threads(REMOTE), [
+      fullShell("d", "starting"),
+      { ...fullShell("e", "idle"), activityRunStatus: "running" },
+      fullShell("f", "waiting"),
+    ]);
+    expect(h.openStreams()).toEqual(["local:a", "remote:d", "remote:e", "remote:f"]);
 
     const live = detail("a", "running");
     h.registry.set(h.stateAtom(LOCAL, "a"), live);
     h.registry.mount(h.stateAtom(LOCAL, "a"))();
 
     const kept = h.registry.get(h.keepAlive);
-    h.registry.set(h.threads(LOCAL), [shell("a", "running"), shell("b", "idle")]);
+    h.registry.set(h.threads(LOCAL), [fullShell("a", "running"), fullShell("b", "idle")]);
     expect(h.registry.get(h.keepAlive)).toBe(kept);
-    expect(h.openStreams()).toEqual(["local:a", "remote:d"]);
+    expect(h.openStreams()).toEqual(["local:a", "remote:d", "remote:e", "remote:f"]);
     expect(h.registry.get(h.stateAtom(LOCAL, "a"))).toBe(live);
   });
 
   it("holds a stopped thread until its own stream is live and shows the stop", () => {
     const h = makeHarness();
     h.registry.set(h.threads(LOCAL), [
-      shell("a", "running"),
-      shell("b", "running"),
-      shell("c", "running"),
+      fullShell("a", "running"),
+      fullShell("b", "running"),
+      fullShell("c", "running"),
     ]);
     h.registry.set(h.stateAtom(LOCAL, "a"), detail("a", "running"));
     h.registry.set(
@@ -352,7 +298,11 @@ describe("createRunningThreadKeepAliveAtom", () => {
       }),
     );
 
-    h.registry.set(h.threads(LOCAL), [shell("a", "idle"), shell("b", "idle"), shell("c", "idle")]);
+    h.registry.set(h.threads(LOCAL), [
+      fullShell("a", "idle"),
+      fullShell("b", "idle"),
+      fullShell("c", "idle"),
+    ]);
     expect(h.openStreams()).toEqual(["local:a", "local:b"]);
 
     h.registry.set(h.stateAtom(LOCAL, "a"), detail("a", "idle"));
@@ -364,31 +314,34 @@ describe("createRunningThreadKeepAliveAtom", () => {
 
   it("follows environments that connect and go away", () => {
     const h = makeHarness();
-    h.registry.set(h.environmentIds, [LOCAL]);
-    h.registry.set(h.threads(REMOTE), [shell("d", "running")]);
+    h.registry.set(h.catalog, catalogState([primaryEntry(LOCAL)]));
+    h.registry.set(h.threads(REMOTE), [fullShell("d", "running")]);
     expect(h.openStreams()).toEqual([]);
 
-    h.registry.set(h.environmentIds, [LOCAL, REMOTE]);
+    h.registry.set(h.catalog, catalogState([primaryEntry(LOCAL), relayEntry(REMOTE)]));
     expect(h.openStreams()).toEqual(["remote:d"]);
 
     h.registry.set(h.stateAtom(REMOTE, "d"), detail("d", "running"));
-    h.registry.set(h.threads(REMOTE), [shell("d", "idle")]);
+    h.registry.set(h.threads(REMOTE), [fullShell("d", "idle")]);
     expect(h.openStreams()).toEqual(["remote:d"]);
-    h.registry.set(h.environmentIds, [LOCAL]);
+    h.registry.set(h.catalog, catalogState([primaryEntry(LOCAL)]));
     expect(h.openStreams()).toEqual([]);
   });
 
-  it("keeps local running threads warm while skipping remote detail streams and preserving shell approval/input alerts", () => {
-    const catalogAtom = Atom.make(
+  it("subscribes to working threads on every enabled transport and leaves approval/input alerts on the shell", () => {
+    const disabled = EnvironmentId.make("disabled");
+    const unsupported = EnvironmentId.make("unsupported");
+    const h = makeHarness(
       catalogState([
+        primaryEntry(disabled, { enabled: false }),
+        primaryEntry(unsupported, { unsupportedReason: "Server version mismatch" }),
         primaryEntry(LOCAL),
         bearerEntry(WSL, desktopLocalConnectionId("wsl-ubuntu"), "http://127.0.0.1:4100"),
         bearerEntry(REMOTE, "direct-remote", "https://remote.example.com"),
         relayEntry(RELAY),
         sshEntry(SSH),
       ]),
-    ).pipe(Atom.keepAlive);
-    const h = makeHarness(createLocalKeepAliveEnvironmentIdsAtom(catalogAtom));
+    );
 
     const remoteApprovalShell = fullShell("r-approval", "waiting", {
       id: RuntimeRequestId.make("req-approval"),
@@ -407,8 +360,15 @@ describe("createRunningThreadKeepAliveAtom", () => {
     h.registry.set(h.threads(RELAY), [fullShell("relay-run", "running"), remoteInputShell]);
     h.registry.set(h.threads(SSH), [fullShell("ssh-run", "running")]);
 
-    // Only desktop-local environments mount background detail streams.
-    expect(h.openStreams()).toEqual(["local-wsl:wsl-run", "local:local-run"]);
+    h.registry.set(h.threads(disabled), [fullShell("disabled-run", "running")]);
+    h.registry.set(h.threads(unsupported), [fullShell("unsupported-run", "running")]);
+    expect(h.openStreams()).toEqual([
+      "local-wsl:wsl-run",
+      "local:local-run",
+      "relay:relay-run",
+      "remote:remote-run",
+      "ssh:ssh-run",
+    ]);
 
     // Background approvals and user-input requests on hidden remote threads still arrive via the shell stream.
     const approvalThread = presentThreadShell(REMOTE, remoteApprovalShell);

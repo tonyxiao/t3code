@@ -66,6 +66,7 @@ import {
   environmentThreadShells,
   foregroundReturnsAtom,
   installIdleThreadPages,
+  runningThreadKeepAliveAtom,
   threadEnvironment,
 } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
@@ -290,6 +291,7 @@ const appServiceDisposers = [
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
+  appAtomRegistry.mount(runningThreadKeepAliveAtom),
   installIdleThreadPages(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),

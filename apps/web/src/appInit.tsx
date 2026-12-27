@@ -77,6 +77,7 @@ import { registerOpenFavoriteEditorCommand } from "./components/chat/OpenInPicke
 import {
   environmentThreadShells,
   installIdleThreadPages,
+  runningThreadKeepAliveAtom,
   threadEnvironment,
 } from "./state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "./threadRoutes";
@@ -355,6 +356,7 @@ export function startAppServices(): AppRouter {
     threadRefsAtom: environmentThreadShells.threadRefsAtom,
     catalogValueAtom: environmentCatalog.catalogValueAtom,
   });
+  appAtomRegistry.mount(runningThreadKeepAliveAtom);
   installIdleThreadPages();
   startMainAppLocationTracking(router);
   startWorkspaceFocus(router);
