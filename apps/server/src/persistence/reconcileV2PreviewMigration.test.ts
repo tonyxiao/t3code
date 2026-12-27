@@ -26,6 +26,35 @@ const seedPreview = Effect.gen(function* () {
 });
 
 describe("V2 preview upgrade", () => {
+  it.effect.each([false, true])("imports a V1 fork with earlier snooze collisions %s", (early) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 54 });
+      if (early) {
+        yield* sql`UPDATE effect_sql_migrations SET name = 'ProjectionThreadsSnoozedThroughTurn' WHERE migration_id IN (53, 54)`;
+      }
+      yield* sql`ALTER TABLE projection_threads ADD COLUMN snoozed_through_turn_id TEXT`;
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES
+        (55, 'ProjectionThreadsSnoozedThroughTurn'), (56, 'PairedBearerSessionsWithoutExpiry')`;
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (57, 'UnknownForkStep')`;
+      assert.strictEqual((yield* Effect.flip(runMigrations()))._tag, "MigrationError");
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 57`;
+      yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations(), []);
+      const history = yield* sql<{ readonly migration_id: number; readonly name: string }>`
+        SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
+      `;
+      assert.deepStrictEqual(
+        history.map((row) => [row.migration_id, row.name] as const),
+        migrationManifest,
+      );
+      assert.deepStrictEqual(
+        yield* sql`SELECT snoozed_through_turn_id FROM projection_threads`,
+        [],
+      );
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("upgrades a published preview without replaying V2 or losing import progress", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

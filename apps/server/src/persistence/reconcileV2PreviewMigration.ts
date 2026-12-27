@@ -5,8 +5,23 @@ import * as SqlClient from "effect/sql/SqlClient";
 type MigrationRow = { readonly id: number; readonly name: string };
 
 // Previews used V2 ids 53/54; preserve their schema and import progress while reserving main's ids.
-function v2PreviewId(history: ReadonlyArray<MigrationRow>): number | "invalid" | undefined {
+function upgradeSource(history: ReadonlyArray<MigrationRow>) {
   const later = history.filter((row) => row.id >= 53);
+  const [first, second, third, fourth] = later;
+  const snooze = "ProjectionThreadsSnoozedThroughTurn";
+  if (
+    later.length === 4 &&
+    first?.id === 53 &&
+    second?.id === 54 &&
+    ((first.name === "PullRequestFilesViewed" &&
+      second.name === "ProjectionThreadsAutoSettleDisabledAt") ||
+      (first.name === snooze && second.name === snooze)) &&
+    third?.id === 55 &&
+    third.name === snooze &&
+    fourth?.id === 56 &&
+    fourth.name === "PairedBearerSessionsWithoutExpiry"
+  )
+    return "fork-v1";
   const legacy = later.find(
     (row) => row.name === "OrchestrationV2" && (row.id === 53 || row.id === 54),
   );
@@ -25,9 +40,10 @@ function v2PreviewId(history: ReadonlyArray<MigrationRow>): number | "invalid" |
 export function reconciledV2PreviewHistory(
   history: ReadonlyArray<MigrationRow>,
 ): ReadonlyArray<MigrationRow> | null {
-  const previewId = v2PreviewId(history);
+  const previewId = upgradeSource(history);
   if (previewId === undefined) return history;
   if (previewId === "invalid") return null;
+  if (previewId === "fork-v1") return history.filter((row) => row.id < 53);
   return [
     ...history.filter((row) => row.id < 53),
     { id: 53, name: "PullRequestFilesViewed" },
@@ -48,12 +64,17 @@ export const reconcileV2PreviewMigration = Effect.fn("reconcileV2PreviewMigratio
       `;
       if (tables.length === 0) return [];
       const history = yield* sql<{ readonly migration_id: number; readonly name: string }>`
-        SELECT migration_id, name FROM effect_sql_migrations WHERE migration_id >= 53
+        SELECT migration_id, name FROM effect_sql_migrations WHERE migration_id >= 53 ORDER BY migration_id
       `;
-      const previewId = v2PreviewId(
+      const previewId = upgradeSource(
         history.map((row) => ({ id: row.migration_id, name: row.name })),
       );
       if (previewId === undefined) return [];
+      if (previewId === "fork-v1") {
+        // V1 already applied its own 55/56. Replay idempotent 53/54 and reserve 55/56 for V2 on the copy.
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id BETWEEN 53 AND 56`;
+        return [];
+      }
       if (previewId === "invalid") {
         return yield* new Migrator.MigrationError({
           kind: "BadState",
