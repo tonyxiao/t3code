@@ -16,6 +16,18 @@ This app has three variants:
 
 Run commands from `apps/mobile`.
 
+### TX Code V2 builds
+
+Use `eas build --profile private --platform ios` or `eas build --profile private --platform android` for the V2 release identity. The fork profiles use internal distribution and disable Expo updates.
+
+| EAS profile   | iOS bundle ID and Android package |
+| ------------- | --------------------------------- |
+| `private`     | `com.tonyxiao.txcode.v2`          |
+| `tx-code`     | `com.tonyxiao.txcode.v2.preview`  |
+| `tx-code-dev` | `com.tonyxiao.txcode.v2.dev`      |
+
+For local Expo builds, set `T3CODE_MOBILE_FORK_BUILD=1` and choose `APP_VARIANT=production`, `preview`, or `development`. Use the same fork flag with `vp run mobile:install` and `vp run dev:client` for local development. Personal Team signing still uses the explicit iOS bundle ID override. Standard profiles retain upstream IDs.
+
 T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).

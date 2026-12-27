@@ -79,6 +79,48 @@
       "ios": {
         "image": "macos-tahoe-26.6-xcode-27.1"
       }
+    },
+    "private": {
+      "extends": "preview",
+      "channel": "private",
+      "autoIncrement": true,
+      "env": {
+        "APP_VARIANT": "production",
+        "T3CODE_MOBILE_FORK_BUILD": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "tx-code": {
+      "extends": "preview",
+      "channel": "tx-code",
+      "autoIncrement": true,
+      "env": {
+        "APP_VARIANT": "preview",
+        "T3CODE_MOBILE_FORK_BUILD": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "tx-code-dev": {
+      "extends": "development",
+      "channel": "tx-code-dev",
+      "autoIncrement": true,
+      "env": {
+        "APP_VARIANT": "development",
+        "T3CODE_MOBILE_FORK_BUILD": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "tx-code-simulator": {
+      "extends": "tx-code-dev",
+      "ios": {
+        "simulator": true
+      }
     }
   },
   "submit": {

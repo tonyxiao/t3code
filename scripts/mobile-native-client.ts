@@ -1,3 +1,5 @@
+import { forkVariants } from "./lib/fork-mobile.ts";
+import { loadRepoEnv } from "./lib/public-config.ts";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -168,6 +170,15 @@ const clientApps = {
     next: "run vp run start in apps/mobile-nitro and launch the app with -NitroUIDevServerURL http://localhost:8081 (Android: --es NitroUIDevServerURL)",
   },
 } as const satisfies Record<string, ClientApp>;
+const forkDev = forkVariants.development;
+const forkClient: ClientApp = {
+  ...clientApps.expo,
+  bundleId: { ios: forkDev.id, android: forkDev.id },
+  artifactNames: { ios: "TXCodeV2Dev.app", android: "app-debug.apk" },
+  variant: "txcode-v2-development",
+  install: "T3CODE_MOBILE_FORK_BUILD=1 vp run mobile:install",
+  next: "start Metro with T3CODE_MOBILE_FORK_BUILD=1 vp run dev:client",
+};
 const ClientApp = Context.Reference<ClientApp>("nativeClient/App", {
   defaultValue: () => clientApps.expo,
 });
@@ -516,7 +527,8 @@ interface RemoteCache {
 const remoteCache = Effect.fn("nativeClient.remoteCache")(
   function* (home: string) {
     const environment = yield* HostProcess.Environment;
-    if (environment.T3_NATIVE_CLIENT_CACHE === "off") return null;
+    if (environment.T3_NATIVE_CLIENT_CACHE === "off" || (yield* ClientApp) === forkClient)
+      return null;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { endpoint } = yield* decodeEndpoint(
@@ -742,7 +754,7 @@ const buildIosOnEas = Effect.fn("nativeClient.buildIosOnEas")(function* (staging
       "--platform",
       "ios",
       "--profile",
-      "development-simulator",
+      (yield* ClientApp) === forkClient ? "tx-code-simulator" : "development-simulator",
       "--non-interactive",
       "--wait",
       "--json",
@@ -775,6 +787,7 @@ const buildExpo = Effect.fn("nativeClient.buildExpo")(function* (
   const path = yield* Path.Path;
   const { repo, app } = yield* roots;
   const { artifactNames } = yield* ClientApp;
+  const scheme = path.basename(artifactNames.ios, ".app");
   const tracked = yield* command("git", ["ls-files", `apps/mobile/${platform}`], false, repo);
   if (tracked)
     return yield* new NativeClientError({
@@ -809,9 +822,9 @@ const buildExpo = Effect.fn("nativeClient.buildExpo")(function* (
     [
       "xcodebuild",
       "-workspace",
-      path.join(app, "ios/T3CodeDev.xcworkspace"),
+      path.join(app, "ios", `${scheme}.xcworkspace`),
       "-scheme",
-      "T3CodeDev",
+      scheme,
       ...simulatorBuild,
       "-derivedDataPath",
       output,
@@ -1396,7 +1409,7 @@ const installIntoSession = Effect.fn("nativeClient.installIntoSession")(function
         ...(app.name === "nitro"
           ? ["--relaunch", ...server.flatMap((argument) => ["--launch-args", argument])]
           : [
-              `t3code-dev://expo-development-client/?url=${url}&disableOnboarding=1&disableFab=1&disableAutoLaunch=1`,
+              `${app === forkClient ? forkDev.scheme : "t3code-dev"}://expo-development-client/?url=${url}&disableOnboarding=1&disableFab=1&disableAutoLaunch=1`,
             ]),
         ...target,
       ],
@@ -1540,7 +1553,12 @@ const main = Command.make(
       });
     const cache = path.join(home, ".cache/t3code/native-clients");
     const app = yield* ClientApp;
-    const records = app.name === "expo" ? platform : `${app.name}-${platform}`;
+    const records =
+      app === forkClient
+        ? `${app.variant}-${platform}`
+        : app.name === "expo"
+          ? platform
+          : `${app.name}-${platform}`;
     const recordPath = path.join(cache, records, `${yield* digest(device)}.json`);
     // An iOS simulator build is arm64 for every device; an APK carries only the device's own ABI.
     const abi = Effect.gen(function* () {
@@ -1620,7 +1638,11 @@ const main = Command.make(
     );
     yield* Console.log(yield* encodeOutput({ ...result, device, seconds }));
   }),
-).pipe(Command.provideSync(ClientApp, ({ app }) => clientApps[app]));
+).pipe(
+  Command.provideSync(ClientApp, ({ app }) =>
+    app === "expo" && loadRepoEnv().T3CODE_MOBILE_FORK_BUILD === "1" ? forkClient : clientApps[app],
+  ),
+);
 
 if (import.meta.main) {
   Command.run(main, { version: "0.0.0" }).pipe(

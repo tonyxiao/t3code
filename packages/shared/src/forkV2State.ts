@@ -10,3 +10,6 @@ export const forkV2State = {
   managedRuntime: "runtime-v2",
   sshLaunch: "ssh-launch-v2",
 } as const;
+
+export const forkDesktopId = "com.tonyxiao.txcode.v2";
+export const isForkDesktopVersion = (version: string) => /-txcode\.\d{8}\.\d+$/.test(version);

@@ -1,6 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
+import { forkVariants } from "../../scripts/lib/fork-mobile.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
 type AppVariant = "development" | "preview" | "production";
@@ -111,12 +112,22 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
+const forkBuild = repoEnv.T3CODE_MOBILE_FORK_BUILD === "1";
+const fork = forkVariants[APP_VARIANT];
 const variant = VARIANT_CONFIG[APP_VARIANT];
-// Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
+const privateBuild = forkBuild && APP_VARIANT === "production";
+const easProjectId = privateBuild
+  ? "2f5c604c-ae7f-48f4-bbdb-bdac2006d47c"
+  : forkBuild
+    ? "f6cd51c6-6875-4ce4-9360-7aefaf9ee333"
+    : "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
+// Hosted links depend on the identifiers published under app.t3.codes/.well-known.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
-  : variant.iosBundleIdentifier;
+  : forkBuild
+    ? fork.id
+    : variant.iosBundleIdentifier;
 
 const dmSansFonts = {
   regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
@@ -237,10 +248,10 @@ const microphonePermission =
   "Allow T3 Code to use your microphone for voice input and video recording.";
 
 const config: ExpoConfig = {
-  name: variant.appName,
-  slug: "t3-code",
+  name: forkBuild ? fork.appName : variant.appName,
+  slug: privateBuild ? "t3-code-mobile" : "t3-code",
   platforms: ["ios", "android"],
-  scheme: variant.scheme,
+  scheme: forkBuild ? fork.scheme : variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.3",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -250,8 +261,8 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+    enabled: !forkBuild && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    url: `https://u.expo.dev/${easProjectId}`,
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -261,7 +272,7 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
+    appleTeamId: forkBuild ? "H82Z395PDV" : "ARK85ZXQ4Z",
     associatedDomains: [
       `applinks:${variant.relyingParty}`,
       `webcredentials:${variant.relyingParty}`,
@@ -303,7 +314,7 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: variant.androidPackage,
+    package: forkBuild ? fork.id : variant.androidPackage,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
@@ -513,11 +524,11 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+      projectId: easProjectId,
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: "pingdotgg",
+  owner: privateBuild ? "txlforge" : forkBuild ? "txlforge-tony" : "pingdotgg",
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

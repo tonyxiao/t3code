@@ -9,6 +9,9 @@ const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
   "t3code:",
   "t3code-dev:",
   "t3code-preview:",
+  "txlforge-t3:",
+  "txcode-v2-preview:",
+  "txcode-v2-dev:",
   "t3nitro:",
   "t3nitro-dev:",
 ]);

@@ -1,4 +1,4 @@
-import { forkV2State } from "@t3tools/shared/forkV2State";
+import { forkDesktopId, forkV2State, isForkDesktopVersion } from "@t3tools/shared/forkV2State";
 import type {
   DesktopAppBranding,
   DesktopAppStageLabel,
@@ -108,6 +108,9 @@ export function resolveDesktopAppBranding(input: {
   readonly appVersion: string;
 }): DesktopAppBranding {
   const stageLabel = resolveDesktopAppStageLabel(input);
+  if (!input.isDevelopment && isForkDesktopVersion(input.appVersion)) {
+    return { baseName: "TX Code", stageLabel, displayName: "TX Code (V2)" };
+  }
   return {
     baseName: APP_BASE_NAME,
     stageLabel,
@@ -238,7 +241,11 @@ const make = Effect.fn("desktop.environment.make")(function* (
     branding,
     displayName,
     appUserModelId: Option.getOrElse(config.appUserModelIdOverride, () =>
-      isDevelopment ? "com.t3tools.t3code.dev" : "com.t3tools.t3code",
+      isDevelopment
+        ? "com.t3tools.t3code.dev"
+        : isForkDesktopVersion(input.appVersion)
+          ? forkDesktopId
+          : "com.t3tools.t3code",
     ),
     linuxDesktopEntryName: resolveLinuxDesktopEntryName(isDevelopment),
     linuxApplicationsDir,

@@ -13,9 +13,9 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 base_version=$(node -p "require('./apps/server/package.json').version.split('-')[0]")
-version="$base_version-preview.$(date -u +%Y%m%d).$(date +%s)"
+version="$base_version-txcode.$(date -u +%Y%m%d).$(date +%s)"
 
-# The preview version keeps the normal app identity without attaching a release feed.
+# The txcode prerelease selects the V2 app identity and disables the upstream release feed.
 export T3CODE_DESKTOP_SIGNED=false T3CODE_DESKTOP_SKIP_BUILD=false
 exec node scripts/build-desktop-artifact.ts \
   --platform mac --target dir --build-version "$version" \

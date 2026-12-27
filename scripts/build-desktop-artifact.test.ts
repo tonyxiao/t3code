@@ -346,6 +346,19 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
+      const fork = yield* createBuildConfig(
+        "mac",
+        "dir",
+        "0.1.18-txcode.20261227.1234",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.equal(fork.appId, "com.tonyxiao.txcode.v2");
+      assert.equal(fork.productName, "TX Code (V2)");
+      assert.isNull(fork.publish);
+      assert.equal(release.appId, "com.t3tools.t3code");
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
       assert.deepStrictEqual(release.publish, [

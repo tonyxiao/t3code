@@ -94,7 +94,7 @@ vp run dist:desktop:win
 
 Run `vp run dist:desktop:artifact --help` for `--arch`, `--signed`, and `--keep-stage`.
 
-For a local Mac build of this fork, run `vp run dist:desktop:mac:local`. It leaves a packaged app in `release/fork-local/` without an update feed or changes to installed apps. It uses the V2 desktop profile, so quit any running V2 desktop app before opening the local build.
+For a local Mac build of this fork, run `vp run dist:desktop:mac:local`. It leaves `TX Code (V2).app` (`com.tonyxiao.txcode.v2`) in `release/fork-local/` without an update feed or changes to installed apps. It uses the V2 desktop profile, so quit any running V2 desktop app before opening the local build.
 
 ### Linux AppImage prerequisites
 
