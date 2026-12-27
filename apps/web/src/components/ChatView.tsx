@@ -4628,9 +4628,9 @@ export default function ChatView(props: ChatViewProps) {
                                           ? gt`Rewinding conversation`
                                           : feedbackUploading
                                             ? gt`Sending feedback`
-                                            : threadLoadError !== null
+                                            : !canQueueOfflineThread && threadLoadError !== null
                                               ? gt`Could not load conversation`
-                                              : threadDetailLoading
+                                              : !canQueueOfflineThread && threadDetailLoading
                                                 ? gt`Messages loading`
                                                 : worktreeSetupBlocksSend
                                                   ? gt`Preparing worktree`

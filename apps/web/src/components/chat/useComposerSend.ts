@@ -2127,7 +2127,6 @@ export function useComposerSend(input: ComposerSendInput) {
       pendingApprovalsRef.current.length > 0 ||
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
       !clientSettingsHydrated ||
-      threadDetailLoading ||
       isRevertingCheckpoint ||
       isSendBusy ||
       sendInFlightRef.current ||
