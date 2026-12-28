@@ -1,12 +1,15 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import { arrayElementsEqual } from "./entities.ts";
+import { presentThreadShell } from "./models.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
 import type { EnvironmentThreadState } from "./threadState.ts";
 
 const isRunning = (status: OrchestrationV2ThreadShell["status"]) =>
@@ -35,33 +38,53 @@ export function createRunningThreadKeepAliveAtom<E>(input: {
     threadId: ThreadId,
   ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentThreadState, E>>;
 }) {
-  const runningThreadIdsAtom = Atom.family((environmentId: EnvironmentId) => {
+  const openThreadIdsAtom = Atom.family((environmentId: EnvironmentId) => {
     let previous: ReadonlyArray<ThreadId> = [];
     return Atom.make((get) => {
-      const running: ThreadId[] = [];
+      const open: ThreadId[] = [];
+      const now = DateTime.nowUnsafe();
+      let wakeAt = Infinity;
       for (const thread of get(input.threadsAtom(environmentId))) {
+        if (thread.archivedAt != null || thread.deletedAt != null) continue;
         const status = thread.activityRunStatus ?? thread.status;
-        if (
+        const working =
           isRunning(status) ||
           (status === "waiting" && !thread.pendingRuntimeRequest) ||
           (thread.status !== "failed" &&
             thread.pendingBackgroundTasks &&
-            backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks))
+            backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks));
+        if (!working && thread.settledOverride === "settled") continue;
+        if (
+          !working &&
+          thread.snoozedUntil != null &&
+          effectiveSnoozed(presentThreadShell(environmentId, thread), {
+            now: DateTime.formatIso(now),
+          })
         ) {
-          running.push(thread.id);
+          wakeAt = Math.min(wakeAt, thread.snoozedUntil.epochMilliseconds);
+          continue;
         }
+        open.push(thread.id);
       }
-      if (arrayElementsEqual(previous, running)) return previous;
-      previous = running;
-      return running;
-    }).pipe(Atom.withLabel(`running-thread-ids:${environmentId}`));
+      if (Number.isFinite(wakeAt)) {
+        // oxlint-disable-next-line effecttsgo/global-timers -- Snoozed rows wake in the client atom outside an Effect runtime.
+        const timer = setTimeout(
+          () => get.refreshSelf(),
+          Math.min(2_147_483_647, wakeAt - now.epochMilliseconds),
+        );
+        get.addFinalizer(() => clearTimeout(timer));
+      }
+      if (arrayElementsEqual(previous, open)) return previous;
+      previous = open;
+      return open;
+    }).pipe(Atom.withLabel(`open-thread-ids:${environmentId}`));
   });
 
   return Atom.make((get): KeptThreads => {
     const previous = Option.getOrUndefined(get.self<KeptThreads>());
     const kept = new Map<EnvironmentId, ReadonlySet<ThreadId>>();
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      const threadIds = new Set(get(runningThreadIdsAtom(environmentId)));
+      const threadIds = new Set(get(openThreadIdsAtom(environmentId)));
       for (const threadId of previous?.get(environmentId) ?? []) {
         if (threadIds.has(threadId)) continue;
         const stateAtom = input.stateAtom(environmentId, threadId);
@@ -76,5 +99,5 @@ export function createRunningThreadKeepAliveAtom<E>(input: {
       kept.set(environmentId, threadIds);
     }
     return kept;
-  }).pipe(Atom.withLabel("running-thread-keep-alive"));
+  }).pipe(Atom.withLabel("open-thread-keep-alive"));
 }

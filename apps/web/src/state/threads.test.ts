@@ -257,19 +257,33 @@ function makeHarness(initialCatalog = catalogState([primaryEntry(LOCAL), relayEn
 }
 
 describe("createRunningThreadKeepAliveAtom", () => {
-  it("keeps running threads open across shell updates and thread view visits", () => {
+  it("syncs open and working threads before a visit and reuses their streams", () => {
     const h = makeHarness();
     h.registry.set(h.threads(LOCAL), [
       fullShell("a", "running"),
       fullShell("b", "idle"),
-      fullShell("c", "idle"),
+      { ...fullShell("c", "idle"), settledOverride: "settled" },
+      { ...fullShell("archived", "idle"), archivedAt: NOW },
+      { ...fullShell("deleted", "idle"), deletedAt: NOW },
+      {
+        ...fullShell("snoozed", "idle"),
+        snoozedUntil: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
+      },
     ]);
     h.registry.set(h.threads(REMOTE), [
       fullShell("d", "starting"),
       { ...fullShell("e", "idle"), activityRunStatus: "running" },
       fullShell("f", "waiting"),
+      fullShell("g", "idle"),
     ]);
-    expect(h.openStreams()).toEqual(["local:a", "remote:d", "remote:e", "remote:f"]);
+    expect(h.openStreams()).toEqual([
+      "local:a",
+      "local:b",
+      "remote:d",
+      "remote:e",
+      "remote:f",
+      "remote:g",
+    ]);
 
     const live = detail("a", "running");
     h.registry.set(h.stateAtom(LOCAL, "a"), live);
@@ -278,11 +292,18 @@ describe("createRunningThreadKeepAliveAtom", () => {
     const kept = h.registry.get(h.keepAlive);
     h.registry.set(h.threads(LOCAL), [fullShell("a", "running"), fullShell("b", "idle")]);
     expect(h.registry.get(h.keepAlive)).toBe(kept);
-    expect(h.openStreams()).toEqual(["local:a", "remote:d", "remote:e", "remote:f"]);
+    expect(h.openStreams()).toEqual([
+      "local:a",
+      "local:b",
+      "remote:d",
+      "remote:e",
+      "remote:f",
+      "remote:g",
+    ]);
     expect(h.registry.get(h.stateAtom(LOCAL, "a"))).toBe(live);
   });
 
-  it("holds a stopped thread until its own stream is live and shows the stop", () => {
+  it("holds a newly settled thread until its own stream is live and shows the stop", () => {
     const h = makeHarness();
     h.registry.set(h.threads(LOCAL), [
       fullShell("a", "running"),
@@ -299,9 +320,9 @@ describe("createRunningThreadKeepAliveAtom", () => {
     );
 
     h.registry.set(h.threads(LOCAL), [
-      fullShell("a", "idle"),
-      fullShell("b", "idle"),
-      fullShell("c", "idle"),
+      { ...fullShell("a", "idle"), settledOverride: "settled" },
+      { ...fullShell("b", "idle"), settledOverride: "settled" },
+      { ...fullShell("c", "idle"), settledOverride: "settled" },
     ]);
     expect(h.openStreams()).toEqual(["local:a", "local:b"]);
 
@@ -328,7 +349,7 @@ describe("createRunningThreadKeepAliveAtom", () => {
     expect(h.openStreams()).toEqual([]);
   });
 
-  it("subscribes to working threads on every enabled transport and leaves approval/input alerts on the shell", () => {
+  it("syncs open threads on enabled transports while retaining shell alerts", () => {
     const disabled = EnvironmentId.make("disabled");
     const unsupported = EnvironmentId.make("unsupported");
     const h = makeHarness(
@@ -365,7 +386,9 @@ describe("createRunningThreadKeepAliveAtom", () => {
     expect(h.openStreams()).toEqual([
       "local-wsl:wsl-run",
       "local:local-run",
+      "relay:r-input",
       "relay:relay-run",
+      "remote:r-approval",
       "remote:remote-run",
       "ssh:ssh-run",
     ]);

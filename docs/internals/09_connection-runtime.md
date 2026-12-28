@@ -85,10 +85,10 @@ active connections stay manageable without extending the credential's lifetime.
   a backup hands out the same numbers again, so a number alone can name a history the server no
   longer has. Keep, save and send the two together; the server answers a pair it does not hold
   with a snapshot.
-- Clients keep a live subscription for each working thread across enabled environments, sharing
-  it with any open view until the detail stream catches up with the end of the run. The server
-  counts each subscriber as a viewer and keeps the provider session loaded. For an idle thread
-  without a reader, fetch only the bounded snapshot over HTTP
+- Clients share one detail subscription per open or working thread across enabled environments,
+  even before the first visit. The server counts subscribers as viewers and keeps their provider
+  sessions loaded. Settled and snoozed threads release that subscription once work has stopped
+  and the detail stream has caught up. For an idle thread without a reader, use the bounded HTTP snapshot
   ([`saveLatestPage`](../../packages/client-runtime/src/state/environmentThreads.ts)).
 - An idle snapshot fetch writes the saved copy and nothing else. It never installs its page in memory
   and skips a thread that has a reader or a resume snapshot: that state, not the saved copy, seeds
