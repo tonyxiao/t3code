@@ -60,16 +60,21 @@ describe("DesktopEnvironment", () => {
     }),
   );
 
-  it.effect("keeps implicit development state separate from production state", () =>
+  it.effect("keeps development, production and TX Code V2 Mac profiles separate", () =>
     Effect.gen(function* () {
       const development = yield* makeEnvironment(
         {},
         { VITE_DEV_SERVER_URL: "http://localhost:5173" },
       );
       const production = yield* makeEnvironment();
+      const fork = { isPackaged: true, appVersion: "0.1.18-txcode.20261228.1798423281" };
+      const txCode = yield* makeEnvironment(fork);
+      const custom = yield* makeEnvironment(fork, { T3CODE_HOME: "/custom" });
 
       assert.equal(development.stateDir, "/Users/alice/.t3/dev");
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.equal(txCode.stateDir, "/Users/alice/.t3-v2/userdata");
+      assert.equal(custom.stateDir, "/custom/userdata");
     }),
   );
 

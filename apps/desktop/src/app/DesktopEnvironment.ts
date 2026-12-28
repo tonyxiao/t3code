@@ -164,10 +164,19 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : input.platform === "darwin"
         ? path.join(homeDirectory, "Library", "Application Support")
         : Option.getOrElse(config.xdgConfigHome, () => path.join(homeDirectory, ".config"));
+  // Finder launches must use the same profile as the V2 Mac CLI, even without a shell environment.
+  const t3Home = Option.orElse(config.t3Home, () =>
+    input.platform === "darwin" &&
+    input.isPackaged &&
+    !isDevelopment &&
+    isForkDesktopVersion(input.appVersion)
+      ? Option.some(path.join(homeDirectory, ".t3-v2"))
+      : Option.none(),
+  );
   const baseDir = resolveDesktopBaseDir({
     homeDirectory,
     joinPath: path.join,
-    t3Home: config.t3Home,
+    t3Home,
   });
   const rootDir = path.resolve(input.dirname, "../../..");
   const appRoot = input.isPackaged ? input.appPath : rootDir;
@@ -184,7 +193,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     baseDir,
     isDevelopment,
     joinPath: path.join,
-    t3Home: config.t3Home,
+    t3Home,
   });
   const linuxApplicationsDir = path.join(
     Option.getOrElse(config.xdgDataHome, () => path.join(homeDirectory, ".local", "share")),
