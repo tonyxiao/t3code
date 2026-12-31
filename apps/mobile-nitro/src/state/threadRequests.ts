@@ -202,7 +202,11 @@ export function submitUserInput(ref: ThreadRef, request: ThreadPendingUserInput)
         ...selection,
       },
     });
-    if (result._tag === "Success" && selection.modelSelection) {
+    if (
+      result._tag === "Success" &&
+      !("queuedOnDevice" in result.value) &&
+      selection.modelSelection
+    ) {
       reconcileAnswerModel(ref, selection.modelSelection, result.value.sequence);
     }
     return result;

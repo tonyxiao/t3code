@@ -235,7 +235,15 @@ export function useSelectedThreadRequests() {
 
   const activePendingApprovals = pendingRequests?.approvals ?? EMPTY_PENDING_REQUESTS.approvals;
   const activePendingApproval = activePendingApprovals[0] ?? null;
-  const activePendingUserInputs = pendingRequests?.userInputs ?? EMPTY_PENDING_REQUESTS.userInputs;
+  const queuedQuestionIds = useAtomValue(
+    threadEnvironment.queuedQuestionIdsAtom(
+      selectedThreadShell?.environmentId ?? null,
+      selectedThreadShell?.id ?? null,
+    ),
+  );
+  const activePendingUserInputs =
+    pendingRequests?.userInputs.filter((request) => !queuedQuestionIds.has(request.requestId)) ??
+    EMPTY_PENDING_REQUESTS.userInputs;
   const activePendingUserInput = activePendingUserInputs[0] ?? null;
   const questionServerConfig = useEnvironmentServerConfig(
     activePendingUserInput ? (selectedThreadShell?.environmentId ?? null) : null,
@@ -482,7 +490,7 @@ export function useSelectedThreadRequests() {
     setRespondingUserInputId((current) =>
       current === activePendingUserInput.requestId ? null : current,
     );
-    if (result._tag === "Success") {
+    if (result._tag === "Success" && !("queuedOnDevice" in result.value)) {
       collectAnsweredRequestDrafts(
         selectedThreadShell.environmentId,
         selectedThreadShell.id,

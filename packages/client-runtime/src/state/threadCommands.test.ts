@@ -5,6 +5,7 @@ import {
   MessageId,
   RunId,
   ProjectId,
+  RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import {
@@ -561,6 +562,40 @@ const waitFor = <A>(
     });
     return Effect.sync(unsubscribe);
   });
+
+it.effect("replays an offline question answer after restart, keeping its command id", () =>
+  Effect.gen(function* () {
+    const storage = { value: null as string | null };
+    const offline = yield* makeHarness({ connected: false, storage });
+    const target = {
+      environmentId: ENVIRONMENT_ID,
+      input: {
+        threadId: THREAD_ID,
+        requestId: RuntimeRequestId.make("question"),
+        answers: { choice: "Option A" },
+      },
+    };
+    const submit = offline.commands.respondToUserInput.run(offline.registry, target);
+    expect(yield* submit).toMatchObject({ queuedOnDevice: true });
+    expect(yield* submit).toMatchObject({ queuedOnDevice: true });
+    const stored = yield* offline.store.update((entries) => entries);
+    expect(stored).toHaveLength(1);
+
+    const restarted = yield* makeHarness({ connected: false, storage });
+    const ids = restarted.commands.queuedQuestionIdsAtom(ENVIRONMENT_ID, THREAD_ID);
+    yield* waitFor(restarted.registry, ids, (value) => value.has(target.input.requestId));
+    yield* restarted.reconnect();
+    const request = yield* Queue.take(restarted.requests);
+    expect(request.command).toEqual({
+      ...target.input,
+      type: "runtime-request.respond",
+      commandId: stored[0]!.commandId,
+    });
+    yield* Deferred.succeed(request.reply, { sequence: 2 });
+    yield* waitFor(restarted.registry, ids, (value) => value.size === 0);
+    expect(yield* restarted.store.update((entries) => entries)).toEqual([]);
+  }),
+);
 
 // regression: #24532 settle and snooze while the thread's machine is offline
 describe("settle and snooze while the environment is offline", () => {

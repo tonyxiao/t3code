@@ -63,6 +63,7 @@ import {
   type PendingUserInput,
 } from "../../session-logic";
 import { readEnvironmentScope } from "../../state/session";
+import { useAtomValue } from "@effect/atom-react";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -345,10 +346,14 @@ export function usePendingThreadRequests(input: {
     pendingRequests.approvals.length === 0
       ? NO_PENDING_APPROVALS
       : derivePendingApprovals(pendingRequests.approvals);
+  const queuedQuestionIds = useAtomValue(
+    threadEnvironment.queuedQuestionIdsAtom(environmentId, activeThreadId),
+  );
+  const unanswered = pendingRequests.userInputs.filter(
+    (request) => !queuedQuestionIds.has(request.requestId),
+  );
   const pendingUserInputs =
-    pendingRequests.userInputs.length === 0
-      ? NO_PENDING_USER_INPUTS
-      : derivePendingUserInputs(pendingRequests.userInputs);
+    unanswered.length === 0 ? NO_PENDING_USER_INPUTS : derivePendingUserInputs(unanswered);
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const activePendingRequestKey = userInputDraftKey(
     environmentId,

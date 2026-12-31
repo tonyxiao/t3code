@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { CommandId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -20,9 +20,15 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as EnvironmentRegistry from "../connection/registry.ts";
-import { settleThread, snoozeThread, withCommandDispatch } from "../operations/commands.ts";
+import {
+  respondToThreadUserInput,
+  settleThread,
+  snoozeThread,
+  withCommandDispatch,
+} from "../operations/commands.ts";
 import type {
-  PendingThreadTriage,
+  QueuedQuestionAnswer,
+  ThreadTriageAction,
   PendingThreadTriages,
   ThreadTriageOutboxStorageError,
 } from "../platform/threadTriageOutboxStore.ts";
@@ -119,13 +125,23 @@ export class ThreadCommandQueue extends Context.Service<
      */
     readonly queueWhenOffline: <A extends { readonly sequence: number }, E, R>(
       thread: ScopedThreadRef,
-      action: PendingThreadTriage["action"],
+      action: ThreadTriageAction,
       send: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A | { readonly sequence: number }, E | ThreadTriageOutboxStorageError, R>;
+    readonly answerQuestion: <A extends { readonly sequence: number }, E, R>(
+      thread: ScopedThreadRef,
+      action: QueuedQuestionAnswer,
+      commandId: CommandId,
+      send: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<
+      A | { readonly sequence: 0; readonly queuedOnDevice: true },
+      E | ThreadTriageOutboxStorageError,
+      R
+    >;
     /** Undoes a settle or snooze; one still on the device is dropped without asking the server. */
     readonly cancelQueued: <A extends { readonly sequence: number }, E, R>(
       thread: ScopedThreadRef,
-      cancels: PendingThreadTriage["action"]["type"],
+      cancels: ThreadTriageAction["type"],
       send: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A | typeof CANCELLED_ON_DEVICE, E | ThreadTriageOutboxStorageError, R>;
     /** The environment's changes kept on the device, then each change. */
@@ -268,6 +284,17 @@ const make = Effect.gen(function* () {
     runInLane: serial,
     send: ({ environmentId, threadId, commandId, action }) => {
       const thread = { environmentId, threadId };
+      if (action.type === "answer") {
+        const { type: _, ...answer } = action;
+        return registry.run(
+          environmentId,
+          Effect.provideService(
+            respondToThreadUserInput({ ...answer, threadId, commandId }),
+            SecureRandom.SecureRandom,
+            random,
+          ),
+        );
+      }
       const [update, operation] =
         action.type === "settle"
           ? [ThreadShellUpdates.settle, settleThread({ threadId, commandId })]
@@ -300,6 +327,7 @@ const make = Effect.gen(function* () {
   return ThreadCommandQueue.of({
     serial,
     optimistic,
+    answerQuestion: outbox.answerQuestion,
     queueWhenOffline: outbox.queueWhenOffline,
     cancelQueued: outbox.cancelQueued,
     queued: outbox.queued,

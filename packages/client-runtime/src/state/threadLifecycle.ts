@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import type {
-  PendingThreadTriage,
+  ThreadTriageAction,
   PendingThreadTriages,
 } from "../platform/threadTriageOutboxStore.ts";
 import {
@@ -186,7 +186,7 @@ export function createOptimisticThreadLifecycle<R, E>(
     CE,
   >(
     command: AtomCommand<Target<Input>, A, CE>,
-    toAction: (input: Input) => PendingThreadTriage["action"],
+    toAction: (input: Input) => ThreadTriageAction,
   ) =>
     through(command, (queue, target, sent) =>
       queue.queueWhenOffline(threadOf(target), toAction(target.input), sent),
@@ -198,7 +198,7 @@ export function createOptimisticThreadLifecycle<R, E>(
     CE,
   >(
     command: AtomCommand<Target<Input>, A, CE>,
-    cancels: PendingThreadTriage["action"]["type"],
+    cancels: ThreadTriageAction["type"],
   ) =>
     through(command, (queue, target, sent) => queue.cancelQueued(threadOf(target), cancels, sent));
 
@@ -206,6 +206,7 @@ export function createOptimisticThreadLifecycle<R, E>(
     snapshotAtom,
     pendingThreadIdsAtom,
     pendingSyncAtom,
+    queuedAtom,
     wrap,
     queueWhenOffline,
     cancelQueued,

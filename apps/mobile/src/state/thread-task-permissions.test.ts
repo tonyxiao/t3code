@@ -198,6 +198,7 @@ vi.mock("./threads", async () => {
     threadEnvironment: {
       respondToApproval: state.approve,
       respondToUserInput: state.answer,
+      queuedQuestionIdsAtom: () => Atom.make(new Set()),
       dismissUserInput: state.dismiss,
       uploadFeedback: state.feedback,
       editQueuedRun: state.editQueuedRun,
@@ -308,7 +309,7 @@ beforeEach(() => {
   };
   vi.clearAllMocks();
   state.approve.mockResolvedValue(AsyncResult.success(undefined));
-  state.answer.mockResolvedValue(AsyncResult.success(undefined));
+  state.answer.mockResolvedValue(AsyncResult.success({ sequence: 1 }));
   state.dismiss.mockResolvedValue(AsyncResult.success(undefined));
   state.feedback.mockResolvedValue(AsyncResult.success({ feedbackId: "feedback" }));
 });

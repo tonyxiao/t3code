@@ -508,7 +508,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const approval = requests?.approvals[0] ?? null;
-  const userInput = requests?.userInputs[0] ?? null;
+  const queuedQuestionIds = useAtomValue(
+    threadEnvironment.queuedQuestionIdsAtom(environmentId, threadId),
+  );
+  const userInput =
+    requests?.userInputs.find((request) => !queuedQuestionIds.has(request.requestId)) ?? null;
   const runControls = useThreadRunControls(threadRef);
   const guestShare = useThreadGuestShare(threadRef);
 

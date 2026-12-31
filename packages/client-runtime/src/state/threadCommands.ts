@@ -30,6 +30,7 @@ import {
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
 import {
   type InterruptThreadTurnInput,
+  type RespondToThreadUserInputInput,
   type UpdateThreadMetadataInput,
   archiveThread,
   closeGuestShare,
@@ -262,6 +263,25 @@ export function createThreadEnvironmentAtoms<R, E>(
     input: { readonly threadId: ThreadId; readonly server: string; readonly noticeAt: number },
   ) =>
     mcpNoticeSignedInFamily(JSON.stringify([mcpSignInKey(environmentId, input), input.noticeAt]));
+  const sendUserInput = createEnvironmentCommand(runtime, {
+    label: "environment-data:commands:thread:respond-to-user-input",
+    execute: respondToThreadUserInput,
+  });
+  const queueUserInput = Effect.fn("ThreadCommands.queueUserInput")(function* (
+    registry: AtomRegistry.AtomRegistry,
+    target: Target<RespondToThreadUserInputInput>,
+  ) {
+    const queue = yield* ThreadCommandQueue.ThreadCommandQueue;
+    const random = yield* SecureRandom.SecureRandom;
+    const { threadId, commandId, ...answer } = target.input;
+    const id = commandId ?? CommandId.make(yield* random.uuidV4());
+    return yield* queue.answerQuestion(
+      { environmentId: target.environmentId, threadId },
+      { type: "answer", ...answer },
+      id,
+      sendUserInput.run(registry, { ...target, input: { ...target.input, commandId: id } }),
+    );
+  });
   const sent = {
     armTitleRegeneration: threadCommand("regenerate-title", armTitleRegeneration),
 
@@ -300,7 +320,14 @@ export function createThreadEnvironmentAtoms<R, E>(
     startTurn: threadCommand("start-turn", startThreadTurn),
     interruptTurn: threadCommand("interrupt-turn", interruptTurn),
     respondToApproval: threadCommand("respond-to-approval", respondToThreadApproval),
-    respondToUserInput: threadCommand("respond-to-user-input", respondToThreadUserInput),
+    respondToUserInput: inThreadOrder(
+      {
+        label: sendUserInput.label,
+        run: (registry, target: Target<RespondToThreadUserInputInput>) =>
+          queueUserInput(registry, target).pipe(provideAtomRuntime(registry, runtime)),
+      },
+      (input) => input.threadId,
+    ),
     dismissUserInput: threadCommand("dismiss-user-input", dismissThreadUserInput),
     revertCheckpoint: threadCommand("revert-checkpoint", revertThreadCheckpoint),
     stopSession: threadCommand("stop-session", stopThreadSession),
@@ -428,6 +455,22 @@ export function createThreadEnvironmentAtoms<R, E>(
       return connection !== null && connectionProjectionPhase(connection[0]) === "disconnected";
     }),
   );
+  const queuedQuestionIdsByEnvironment = Atom.family((environmentId: EnvironmentId | null) =>
+    Atom.family((threadId: ThreadId | null) =>
+      Atom.make(
+        (get) =>
+          new Set(
+            environmentId === null || threadId === null
+              ? []
+              : get(optimistic.queuedAtom(environmentId)).flatMap((entry) =>
+                  entry.threadId === threadId && entry.action.type === "answer"
+                    ? [entry.action.requestId]
+                    : [],
+                ),
+          ),
+      ),
+    ),
+  );
   const renameMetadata = early(commands.updateMetadata, ThreadShellUpdates.rename);
   const regenerateTitle = {
     label: commands.armTitleRegeneration.label,
@@ -465,6 +508,8 @@ export function createThreadEnvironmentAtoms<R, E>(
     snapshotAtom: optimistic.snapshotAtom,
     pendingThreadIdsAtom: optimistic.pendingThreadIdsAtom,
     pendingSyncAtom: optimistic.pendingSyncAtom,
+    queuedQuestionIdsAtom: (environmentId: EnvironmentId | null, threadId: ThreadId | null) =>
+      queuedQuestionIdsByEnvironment(environmentId)(threadId),
     // Queued inside the optimistic update, so it stays shown until the queued entry replaces it.
     settle: optimistic.wrap(
       optimistic.queueWhenOffline(commands.settle, () => ({ type: "settle" as const })),

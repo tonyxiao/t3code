@@ -1,4 +1,11 @@
-import { CommandId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderUserInputAnswers, UserInputAttachments } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -11,6 +18,13 @@ export const PendingThreadTriage = Schema.Struct({
   threadId: ThreadId,
   commandId: CommandId,
   action: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("answer"),
+      requestId: RuntimeRequestId,
+      answers: ProviderUserInputAnswers,
+      modelSelection: Schema.optionalKey(ModelSelection),
+      attachmentsByQuestionId: Schema.optionalKey(UserInputAttachments),
+    }),
     Schema.Struct({ type: Schema.Literal("settle") }),
     Schema.Struct({ type: Schema.Literal("snooze"), snoozedUntil: Schema.String }),
   ]),
@@ -21,6 +35,8 @@ export const PendingThreadTriage = Schema.Struct({
   attempted: Schema.optionalKey(Schema.Boolean),
 });
 export type PendingThreadTriage = typeof PendingThreadTriage.Type;
+export type QueuedQuestionAnswer = Extract<PendingThreadTriage["action"], { type: "answer" }>;
+export type ThreadTriageAction = Exclude<PendingThreadTriage["action"], QueuedQuestionAnswer>;
 export type PendingThreadTriages = ReadonlyArray<PendingThreadTriage>;
 
 const Stored = Schema.fromJsonString(Schema.Struct({ entries: Schema.Array(PendingThreadTriage) }));
@@ -37,7 +53,7 @@ export class ThreadTriageOutboxStorageError extends Schema.TaggedError<ThreadTri
 }
 
 /**
- * Settle and snooze taken while an environment is offline, kept apart from the environment
+ * Thread commands queued offline, kept apart from the environment
  * cache so clearing the cache does not drop them. Removing the environment does.
  */
 export interface ThreadTriageOutboxStoreShape {
