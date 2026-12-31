@@ -122,7 +122,19 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface TurnReview {
+  readonly action: "stop" | "verify" | "recover" | "finish";
+  readonly instruction: string;
+  readonly nextStep: string;
+}
+
 export interface ProviderTextGeneration {
+  readonly reviewTurn?: (input: {
+    readonly cwd: string;
+    readonly modelSelection: ModelSelection;
+    readonly prompt: string;
+  }) => Effect.Effect<TurnReview, TextGenerationError>;
+
   readonly generateSnoozeTime?: (
     input: SnoozePhraseInput & { readonly cwd: string; readonly modelSelection: ModelSelection },
   ) => Effect.Effect<{ readonly snoozedUntil: string | null }, TextGenerationError>;

@@ -41,9 +41,14 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 const CODEX_TIMEOUT_MS = 180_000;
 const CODEX_MCP_LIST_TIMEOUT_MS = 10_000;
 const SnoozeTimeOutput = Schema.Struct({ snoozedUntil: Schema.NullOr(Schema.String) });
-const CODEX_SNOOZE_FEATURES = ["shell_tool", "multi_agent", "multi_agent_v2", "memories"] as const;
-const CODEX_SNOOZE_ARGS = [
-  ...CODEX_SNOOZE_FEATURES.flatMap((feature) => ["--config", `features.${feature}=false`]),
+const CODEX_TOOL_FREE_FEATURES = [
+  "shell_tool",
+  "multi_agent",
+  "multi_agent_v2",
+  "memories",
+] as const;
+const CODEX_TOOL_FREE_ARGS = [
+  ...CODEX_TOOL_FREE_FEATURES.flatMap((feature) => ["--config", `features.${feature}=false`]),
   "--config",
   'web_search="disabled"',
 ] as const;
@@ -76,7 +81,10 @@ const codexMcpServerOffFlags = (names: ReadonlyArray<string>) =>
   );
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 type CodexTextGenerationSnapshot = Pick<ServerProvider, "models" | "version" | "installedVersion">;
-type CodexTextGenerationOperation = TextGenerationOperations.Operation | "generateSnoozeTime";
+type CodexTextGenerationOperation =
+  | TextGenerationOperations.Operation
+  | "generateSnoozeTime"
+  | "reviewTurn";
 // Codex's own snake_case feature names; Codex special-cases an ephemeral "thread_title".
 const CODEX_THREAD_SOURCE = {
   generateThreadTitle: "thread_title",
@@ -86,6 +94,7 @@ const CODEX_THREAD_SOURCE = {
   generateReviewGuide: "review_guide",
   generateTranscriptionPostProcessing: "transcription_post_processing",
   generateSnoozeTime: "snooze_time",
+  reviewTurn: "turn_review",
 } as const satisfies Record<CodexTextGenerationOperation, string>;
 // Without it `codex exec` tags these threads "user", like a user's own chat. Codex 0.150 added it.
 const codexThreadSourceArgs = (
@@ -315,9 +324,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           (entry) => entry.slug === requestedModel,
         )?.slug ??
         listed.find((candidate) => codexModelFamily(candidate.slug) === requestedFamily)?.slug;
-      const snooze = operation === "generateSnoozeTime";
-      // A custom snooze was explicitly sent to Luna; never substitute another model.
-      const model = snooze
+      const toolFree = operation === "generateSnoozeTime" || operation === "reviewTurn";
+      // Snooze and turn review require an exact model, including on an older catalog.
+      const model = toolFree
         ? requestedModel
         : (matchedModel ??
           listed.find((candidate) => candidate.isDefault)?.slug ??
@@ -356,7 +365,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       const mcpServersOff = codexMcpServersOff(enabledMcpServers);
       const execLaunchArgs = codexExecLaunchArgs(
         launchArgs,
-        snooze ? CODEX_SNOOZE_FEATURES : undefined,
+        toolFree ? CODEX_TOOL_FREE_FEATURES : undefined,
       );
       // A user's daybreak=true fails models without Daybreak. Strict config rejects the key
       // before Codex 0.161. Probe the executable because discovery may predate a CLI replacement.
@@ -398,7 +407,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           "features.codex_hooks=false",
           "--config",
           "features.hooks=false",
-          ...(snooze ? CODEX_SNOOZE_ARGS : []),
+          ...(toolFree ? CODEX_TOOL_FREE_ARGS : []),
           ...(disableDaybreak ? ["--config", "daybreak=false"] : []),
           ...(serviceTier ? ["--config", `service_tier="${serviceTier}"`] : []),
           "--output-schema",
@@ -504,6 +513,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     ...TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {
       enforcesOutputSchema: true,
     }),
+    reviewTurn: TextGenerationOperations.turnReviewFromRunner(runCodexJson),
     generateSnoozeTime: Effect.fn("CodexTextGeneration.generateSnoozeTime")(function* (
       input: SnoozePhraseInput & {
         readonly cwd: string;

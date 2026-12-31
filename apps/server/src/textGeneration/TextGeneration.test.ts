@@ -32,6 +32,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TextGenerators from "./TextGenerators.ts";
+import * as TurnReviewer from "./TurnReviewer.ts";
 
 const makeStaticSnapshot = (snapshot: ServerProvider): ManagedServerProvider => ({
   resolveMaintenance: () =>
@@ -92,6 +93,116 @@ const layerEmptySourceControlRegistry = Layer.effect(
     ),
   ),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
+it.effect.each([
+  { scenario: "agreement", worker: "codex", expected: "verify", calls: 2 },
+  { scenario: "reverse order", worker: "claudeAgent", expected: "verify", calls: 2 },
+  { scenario: "unsupported quote", worker: "acp", expected: "veto", calls: 1 },
+  { scenario: "different step", worker: "acp", expected: "veto", calls: 2 },
+  { scenario: "second reviewer stops", worker: "acp", expected: "veto", calls: 2 },
+  { scenario: "complete", worker: "acp", expected: "stop", calls: 1 },
+  { scenario: "timeout", worker: "acp", expected: "unavailable", calls: 2 },
+  { scenario: "project disabled", worker: "acp", expected: "unavailable", calls: 0 },
+  { scenario: "model missing", worker: "acp", expected: "unavailable", calls: 0 },
+])(
+  "turn review requires both named evaluators: $scenario",
+  ({ scenario, worker, expected, calls }) =>
+    Effect.gen(function* () {
+      const projectId = ProjectId.make("review-project");
+      const verifying = yield* Deferred.make<void>();
+      const models = ["claude-opus-5-5", "gpt-6.3-astra"];
+      const requests: string[] = [];
+      const instances: ProviderInstance[] = ["claudeAgent", "codex"].map((key, index) => {
+        const instanceId = ProviderInstanceId.make(key);
+        const driver = ProviderDriverKind.make(key);
+        const slug =
+          scenario === "model missing" && key === "codex" ? "alternative" : models[index]!;
+        return {
+          instanceId,
+          driverKind: driver,
+          continuationIdentity: { driverKind: driver, continuationKey: instanceId },
+          displayName: undefined,
+          enabled: true,
+          snapshot: makeStaticSnapshot({
+            instanceId,
+            driver,
+            installed: true,
+            enabled: true,
+            status: "ready",
+            auth: { status: "authenticated" },
+            version: null,
+            checkedAt: "1970-01-01T00:00:00Z",
+            models: [{ slug, name: slug, isCustom: false, capabilities: null }],
+            slashCommands: [],
+            skills: [],
+          }),
+          orchestrationAdapter: makeTestOrchestrationAdapter(instanceId, driver),
+          textGeneration: {
+            ...makeRecordingTextGeneration([], "{}"),
+            reviewTurn: ({ modelSelection }) => {
+              requests.push(modelSelection.model);
+              const second = requests.length === 2;
+              if (second && scenario === "timeout")
+                return Deferred.succeed(verifying, undefined).pipe(Effect.andThen(Effect.never));
+              return Effect.succeed({
+                action:
+                  scenario === "complete" || (second && scenario === "second reviewer stops")
+                    ? "stop"
+                    : "verify",
+                instruction: scenario === "unsupported quote" ? "deploy" : "run the test",
+                nextStep:
+                  second && scenario === "different step"
+                    ? "Install a package"
+                    : "Run the local test",
+              });
+            },
+          },
+        };
+      });
+      const reviewer = yield* TurnReviewer.TurnReviewer.pipe(
+        Effect.provide(
+          TurnReviewer.layer.pipe(
+            Layer.provide(layerProviderInstanceRegistry(instances)),
+            Layer.provide(ProviderInstallationGate.layer),
+            Layer.provide(
+              ServerSettings.layerTest(
+                scenario === "project disabled"
+                  ? {
+                      projectSettingsOverrides: {
+                        [projectId]: {
+                          providerInstances: {
+                            [ProviderInstanceId.make("codex")]: { enabled: false },
+                          },
+                        },
+                      },
+                    }
+                  : {},
+              ),
+            ),
+          ),
+        ),
+      );
+      const check = reviewer.review(
+        {
+          requests: ["Please run the test"],
+          reply: "Should I run it?",
+          work: [],
+          openQuestion: false,
+        },
+        ProviderInstanceId.make(worker),
+        projectId,
+      );
+      const decision = yield* Effect.forkChild(check);
+      if (scenario === "timeout") {
+        yield* Deferred.await(verifying);
+        yield* TestClock.adjust("61 seconds");
+      }
+      expect(yield* Fiber.join(decision)).toBe(expected);
+      expect(requests).toEqual(
+        (worker === "claudeAgent" ? models.toReversed() : models).slice(0, calls),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 const PREFLIGHT_PRIMARY_STATES = [

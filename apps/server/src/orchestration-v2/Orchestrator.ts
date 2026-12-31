@@ -591,6 +591,12 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: DispatchCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  readonly continueReviewedTurn: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly reviewedSequence: number;
+    readonly text: string;
+  }) => Effect.Effect<"continued" | "superseded", OrchestratorV2Error>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -21775,6 +21781,54 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    continueReviewedTurn: Effect.fn("OrchestratorV2.continueReviewedTurn")(function (input) {
+      // A newer instruction, Stop, permission change or settlement wins even if it arrived
+      // between the reviewers' last read and our acquiring the thread lock.
+      return threadDispatch.withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          const { threadId, runId } = input;
+          const sequence = yield* eventSink
+            .latestSequence({ threadId })
+            .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+          if (sequence !== input.reviewedSequence) {
+            // An open client acknowledges the answer while the reviewers are working.
+            // A read receipt alone does not supersede the user's instructions.
+            const change = yield* eventSink
+              .stream({
+                threadId,
+                afterSequence: input.reviewedSequence,
+                throughSequence: sequence,
+              })
+              .pipe(
+                Stream.filter(({ event }) => event.type !== "thread.visit-recorded"),
+                Stream.runHead,
+                Effect.mapError((cause) => new OrchestratorDomainEventStreamError({ cause })),
+              );
+            if (sequence < input.reviewedSequence || Option.isSome(change))
+              return "superseded" as const;
+          }
+          yield* dispatchWithReceiptEffect({
+            type: "message.dispatch",
+            commandId: CommandId.make(`server:turn-review:${runId}`),
+            messageId: MessageId.make(`message:turn-review:${runId}`),
+            threadId,
+            text: input.text,
+            createdBy: "agent",
+            creationSource: "server",
+            notification: {
+              source: { kind: "system" },
+              sourceRunId: runId,
+              outcome: "updated",
+              summary: "Checking unfinished work",
+            },
+            dispatchMode: { type: "queue_after_active" },
+            attachments: [],
+          });
+          return "continued" as const;
+        }),
+      );
+    }),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,

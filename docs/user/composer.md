@@ -51,6 +51,16 @@ Shortcuts while a turn is running:
 
 Slash commands (such as `/compact` or `/context`) wait for the current turn to finish rather than steering into it. [Goal](#goals) commands are the exception.
 
+## Automatic completion checks in TX Code
+
+TX Code V2 checks eligible replies in the background. If you ask for a fix and a local test and the agent stops after the fix, you can get one **Checking unfinished work** follow-up in the same thread. You can read the original reply immediately. Sending a new message, stopping the thread, or settling it cancels a pending follow-up.
+
+The check works across worker models. The server sends the current turn's user text, last reply, tool types and outcome counts, and whether a question is open to Claude Opus 5.5 or GPT-6.3 Astra. If one identifies an unfinished step, the other reviews the same evidence and proposal. Both must agree. These calls use your configured accounts and quota. Reviewers receive no tool arguments, tool results, or attachments. Text you type or the agent quotes in its reply can still contain private information.
+
+The check skips plans, scheduled and delegated work, active goals, approval and secret requests, and turns with attachments. It cannot grant permissions or answer questions for you. If either model is disabled for the project or unavailable, the original reply stands.
+
+TX Code builds enable this by default. To change it, start the server with `T3CODE_TURN_REVIEW=off` to skip model calls or `T3CODE_TURN_REVIEW=observe` to record decisions without sending follow-ups. Use `T3CODE_TURN_REVIEW=continue` to enable follow-ups explicitly. Other builds default to off.
+
 ## Queue messages offline
 
 On web and desktop, **Send when connected** saves a text follow-up in an existing thread while its machine is disconnected. The messages wait in that browser or desktop app and survive a reload. Copy or discard a message from the list above the composer. Attachments, slash commands, replies to agent requests, and changes to the thread's settings need a connection.

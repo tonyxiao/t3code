@@ -1334,6 +1334,14 @@ export interface ProjectionStoreV2Shape {
       readonly scopeId: CheckpointScopeId;
     },
   ) => Effect.Effect<ProjectionCheckpointRollbackContext, ProjectionStoreV2Error>;
+  /** Tool outcomes only. Never load tool arguments, output, or reasoning for turn reviews. */
+  readonly getTurnActivity: (
+    threadId: ThreadId,
+    runId: RunId,
+  ) => Effect.Effect<
+    ReadonlyArray<{ readonly type: string; readonly status: string; readonly count: number }>,
+    ProjectionStoreV2Error
+  >;
   readonly getRunMessage: (
     threadId: ThreadId,
     runId: RunId,
@@ -10090,6 +10098,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
 
+    const getTurnActivity: ProjectionStoreV2Shape["getTurnActivity"] = (threadId, runId) =>
+      sql<{ type: string; status: string; count: number }>`
+        SELECT type, status, count(*) AS count FROM orchestration_v2_projection_turn_items
+        WHERE thread_id = ${threadId} AND run_id = ${runId}
+          AND type IN ('command_execution', 'file_change', 'dynamic_tool', 'web_search', 'file_search',
+                       'approval_request', 'secret_request', 'link_request', 'run_interrupt_request')
+        GROUP BY type, status`.pipe(Effect.mapError(controlReadError(threadId)));
+
     const getRunMessage: ProjectionStoreV2Shape["getRunMessage"] = (threadId, runId) =>
       sql
         .withTransaction(
@@ -15296,6 +15312,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getCheckpointRefresh: readOnReader(getCheckpointRefresh),
       getCheckpointCaptureContext: readOnReader(getCheckpointCaptureContext),
       getCheckpointRollbackContext: readOnReader(getCheckpointRollbackContext),
+      getTurnActivity: readOnReader(getTurnActivity),
       getRunMessage: readOnReader(getRunMessage),
       getDelegatedChildControls: readOnReader(getDelegatedChildControls),
       getRun: readOnReader(getRun),

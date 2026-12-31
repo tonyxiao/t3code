@@ -29,7 +29,7 @@ export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: 
 const TRANSCRIPTION_JSON_REPLY_INSTRUCTION =
   'Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary.';
 
-export type Operation = keyof Omit<ProviderTextGeneration, "generateSnoozeTime">;
+export type Operation = keyof Omit<ProviderTextGeneration, "generateSnoozeTime" | "reviewTurn">;
 
 export interface Request<S extends Schema.Top, Op extends string = Operation> {
   readonly operation: Op;
@@ -61,6 +61,22 @@ export const investigationUnsupported = (operation: Operation, provider: string)
 export type Runner = <S extends Schema.Top>(
   request: Request<S>,
 ) => Effect.Effect<S["Type"], TextGenerationError, S["DecodingServices"]>;
+
+const TurnReviewOutput = Schema.Struct({
+  action: Schema.Literals(["stop", "verify", "recover", "finish"]),
+  instruction: Schema.String,
+  nextStep: Schema.String,
+});
+
+/** Only for providers with a tool-free, isolated structured request. */
+export const turnReviewFromRunner =
+  (
+    run: (
+      request: Request<typeof TurnReviewOutput, "reviewTurn">,
+    ) => Effect.Effect<typeof TurnReviewOutput.Type, TextGenerationError>,
+  ): NonNullable<ProviderTextGeneration["reviewTurn"]> =>
+  (input) =>
+    run({ ...input, operation: "reviewTurn", outputSchema: TurnReviewOutput });
 
 export const withoutInvestigation =
   (provider: string, run: Runner): Runner =>
