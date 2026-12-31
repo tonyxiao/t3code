@@ -8,12 +8,13 @@ export function useSidebarToggle() {
   const gt = useGT();
   const role = usePaneRole();
   const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
-  const { panes, sidebarToggleable } = useWorkspacePaneState();
+  const { panes, sidebarToggleable, navigationRailVisible } = useWorkspacePaneState();
   if (role !== "content" || !sidebarToggleable) return null;
-  const maximizes = panes.primarySidebarVisible && layout.variant !== "medium";
+  const visible = panes.primarySidebarVisible || navigationRailVisible;
+  const maximizes = visible && (navigationRailVisible || layout.variant !== "medium");
   return {
-    visible: panes.primarySidebarVisible,
-    accessibilityLabel: panes.primarySidebarVisible
+    visible,
+    accessibilityLabel: visible
       ? maximizes
         ? gt`Maximize content`
         : gt`Hide sidebar`

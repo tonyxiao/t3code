@@ -59,6 +59,7 @@ interface WorkspacePaneStateValue {
    * its sidebar, and on a workspace page (Android Settings, Usage) that covers it.
    */
   readonly sidebarToggleable: boolean;
+  readonly navigationRailVisible: boolean;
   /**
    * Whether the sidebar shows in each orientation, where it floats over the content in portrait
    * (the unfolded Duo). The native split switches between them as a rotation starts.
@@ -97,6 +98,7 @@ export const WorkspacePaneStateContext = createContext<WorkspacePaneStateValue>(
   fileInspector: compactFileInspector,
   primarySidebarSearchQuery: "",
   sidebarToggleable: false,
+  navigationRailVisible: false,
   sidebarByOrientation: null,
 });
 

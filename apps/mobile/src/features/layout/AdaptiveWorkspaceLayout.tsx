@@ -316,6 +316,7 @@ function AdaptiveWorkspaceLayoutContent(
   );
   const [primarySidebarSearchQuery, setPrimarySidebarSearchQuery] = useState("");
   const [railOverlay, setRailOverlay] = useState(false);
+  const [primaryNavigationCollapsed, setPrimaryNavigationCollapsed] = useState(false);
   // The compiler can't memoize these derivations: they stay live across later hook calls. Fresh
   // objects here change the workspace context on every render, so every workspace screen
   // re-renders on any layout state change, and the inspector registration then loops: each
@@ -358,13 +359,15 @@ function AdaptiveWorkspaceLayoutContent(
   const sidebarFloats =
     baseLayout.variant === "medium" &&
     (nativeWorkspace || (!primarySidebarPinned && !workspacePage));
-  const shouldRenderNavigationRail =
+  const supportsNavigationRail =
     Platform.OS === "android" && baseLayout.usesSplitView && !floatingTabsEnabled;
   const enabledTabs = useEnabledNavigationTabs();
   const { scale, fabSize } = useAndroidControlSizing();
   const floatingTabs = floatingTabsMetrics(enabledTabs.length + 1, scale, fabSize);
-  // The rail stays whether or not the sidebar shows; only the list pane comes and goes.
-  const navigationRailWidth = shouldRenderNavigationRail ? ANDROID_WORKSPACE_RAIL_WIDTH : 0;
+  // Auto-closing the floating list leaves its tab rail available. The explicit toggle collapses both.
+  const navigationRailVisible =
+    supportsNavigationRail && (!primaryNavigationCollapsed || showPrimarySidebar || workspacePage);
+  const navigationRailWidth = navigationRailVisible ? ANDROID_WORKSPACE_RAIL_WIDTH : 0;
   const [hinge, setHinge] = useState<VerticalHinge | null>(null);
   const [windowHinge, setWindowHinge] = useState<VerticalHinge | null>(null);
   const handleHingeChange = (next: VerticalHinge | null, nextWindow: VerticalHinge | null) => {
@@ -396,7 +399,6 @@ function AdaptiveWorkspaceLayoutContent(
     floatingTabs.row,
     floatingTabsEnabled,
   ]);
-  // The rail keeps its room even while the sidebar floats; only the list pane overlays the page.
   const width = viewportWidth - navigationRailWidth;
   // The sidebar stays mounted under a workspace page, so its list is ready on the way back.
   const shouldRenderPrimarySidebar = layout.usesSplitView;
@@ -495,6 +497,7 @@ function AdaptiveWorkspaceLayoutContent(
     setWorkspaceInspector((current) => (current !== null && !current.active ? null : current));
   };
   const setPrimarySidebarVisible = (visible: boolean) => {
+    if (visible) setPrimaryNavigationCollapsed(false);
     if (layout.variant === "medium") {
       setOverlaySidebar((current) => ({ ...current, visible }));
     } else {
@@ -505,9 +508,15 @@ function AdaptiveWorkspaceLayoutContent(
     if (primarySidebarPinned) {
       return;
     }
+    if (navigationRailVisible) {
+      setPrimaryNavigationCollapsed(true);
+      setRailOverlay(false);
+      setPrimarySidebarVisible(false);
+      return;
+    }
     if (!panes.primarySidebarVisible && panes.primarySidebarSuppressedByAuxiliary) {
       setFileInspectorPreferredVisible(false);
-      setPrimarySidebarPreferredVisible(true);
+      setPrimarySidebarVisible(true);
       return;
     }
     setPrimarySidebarVisible(!preferredSidebarVisible);
@@ -718,7 +727,7 @@ function AdaptiveWorkspaceLayoutContent(
       : Math.max(
           0,
           viewportWidth -
-            (shouldRenderNavigationRail ? ANDROID_WORKSPACE_RAIL_WIDTH : 0) -
+            (supportsNavigationRail ? ANDROID_WORKSPACE_RAIL_WIDTH : 0) -
             contentEndGap,
         );
   const [listPaneSizing, setListPaneSizing] = useState({
@@ -853,6 +862,10 @@ function AdaptiveWorkspaceLayoutContent(
     workspacePage,
   ]);
   const railAnimatedStyle = useAnimatedStyle(() => ({ width: renderedRailWidth.value }));
+  const expandedRail = railOverlay && navigationRailVisible;
+  const railClipStyle = useAnimatedStyle(() => ({
+    width: expandedRail ? viewportWidth : renderedRailWidth.value,
+  }));
   const floatingSidebarAnimatedStyle = useAnimatedStyle(() => ({
     left: sidebarFloats ? renderedRailWidth.value : 0,
   }));
@@ -992,9 +1005,17 @@ function AdaptiveWorkspaceLayoutContent(
       fileInspector,
       primarySidebarSearchQuery,
       sidebarToggleable,
+      navigationRailVisible,
       sidebarByOrientation,
     }),
-    [panes, fileInspector, primarySidebarSearchQuery, sidebarToggleable, sidebarByOrientation],
+    [
+      panes,
+      fileInspector,
+      primarySidebarSearchQuery,
+      sidebarToggleable,
+      navigationRailVisible,
+      sidebarByOrientation,
+    ],
   );
 
   const inspectorSheet = (
@@ -1034,7 +1055,7 @@ function AdaptiveWorkspaceLayoutContent(
       className={Platform.OS === "android" ? "flex-1 flex-row bg-header" : "flex-1 flex-row"}
     >
       <AndroidHingeObserver onChange={handleHingeChange} />
-      {shouldRenderNavigationRail ? (
+      {supportsNavigationRail ? (
         <Animated.View className="shrink self-stretch" style={railAnimatedStyle} />
       ) : null}
       {shouldRenderPrimarySidebar && layout.listPaneWidth !== null ? (
@@ -1180,24 +1201,27 @@ function AdaptiveWorkspaceLayoutContent(
         />
       </PaneContext>
       {inspectorSheet}
-      {shouldRenderNavigationRail && navigationRailWidth > 0 ? (
-        // Its trailing inset clips the old rail as soon as Android fits the workspace to a cover display.
-        <View
+      {supportsNavigationRail ? (
+        <Animated.View
           className="absolute inset-y-0 left-0 overflow-hidden"
-          style={[
-            railOverlay
-              ? { right: 0 }
-              : { right: viewportWidth - navigationRailWidth, maxWidth: navigationRailWidth },
-            sidebarFloats ? { zIndex: 3, elevation: 8 } : null,
-          ]}
+          pointerEvents={navigationRailVisible ? "auto" : "none"}
+          importantForAccessibility={navigationRailVisible ? "auto" : "no-hide-descendants"}
+          style={[railClipStyle, sidebarFloats ? { zIndex: 3, elevation: 8 } : null]}
         >
-          <AndroidWorkspaceNavigation
-            onNewThread={handleStartNewTask}
-            rail
-            onSelect={revealPrimarySidebar}
-            onOverlayChange={setRailOverlay}
-          />
-        </View>
+          <View
+            className="flex-1"
+            style={{
+              width: expandedRail ? viewportWidth : ANDROID_WORKSPACE_RAIL_WIDTH,
+            }}
+          >
+            <AndroidWorkspaceNavigation
+              onNewThread={handleStartNewTask}
+              rail
+              onSelect={revealPrimarySidebar}
+              onOverlayChange={setRailOverlay}
+            />
+          </View>
+        </Animated.View>
       ) : null}
     </View>
   );
