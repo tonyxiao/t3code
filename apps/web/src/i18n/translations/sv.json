@@ -10278,7 +10278,6 @@
   "52b80da5057a0ac8": "Dolt",
   "0802d64f4f238b65": "Flytta objektet med piltangenterna: vänster och höger inom raden, upp och ner till en annan rad.",
   "5e298163efa2b042": [["item"], " har släppts."],
-  "cb332e8a6e430232": ["Flytta ", ["item"]],
   "195f45e34fcbb18e": "Endast ikon",
   "410063bc7b926619": "Ikon och namn",
   "7d87cf28496f22d7": "En rad",
@@ -12914,5 +12913,17 @@
   "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
   "cf50e05aabb4ec76": "Phrase",
   "ee7d0537150bcdeb": "Wake time",
-  "8835d6b30fe34786": "Interpreting…"
+  "8835d6b30fe34786": "Interpreting…",
+  "2f3847523043687c": "Trådens namn.",
+  "0c4f5811401b3465": "Projektets ikon eller initialer.",
+  "b18cfa45804119fd": "Namnet på projektet som tråden tillhör.",
+  "beb72e20b1d49cb9": "Datorn där tråden körs.",
+  "4ecb0adac3c689e2": "Git-grenen och, om det finns, arbetsträdet som tråden använder.",
+  "34f4c104986592b6": "Terminaler som körs i tråden just nu.",
+  "3a31c77013e73de0": "Länkade pull requests och deras status.",
+  "dd85f2995a0fdbad": "Ärenden som är länkade till tråden.",
+  "4637d682756f5f5d": "Logotypen för AI-leverantören som kör tråden.",
+  "1fca9167a17e08d6": "Underagenter som arbetar i tråden just nu.",
+  "dc6ef5d6f9d4d985": "Tid sedan tråden senast var aktiv eller dess nuvarande status, till exempel Arbetar eller Klar.",
+  "79d5d4a4883e4573": "Flexibelt utrymme som skjuter isär objekten på båda sidor."
 }

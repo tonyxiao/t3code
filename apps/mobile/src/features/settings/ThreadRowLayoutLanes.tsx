@@ -56,8 +56,7 @@ export function ThreadRowLayoutLanes(props: {
   /** The sample thread each chip shows its item from. */
   readonly sample: ThreadRowItemContent;
   readonly onDragActiveChange: (active: boolean) => void;
-  /** Opens the Icon only or Icon and name choice for an item that has one. */
-  readonly onChooseForm: (token: SidebarRowToken) => void;
+  readonly onOpenItem: (token: SidebarRowToken) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -261,9 +260,6 @@ export function ThreadRowLayoutLanes(props: {
                         name: other,
                         label: gt`Move ${{ item: label }} to ${{ line: lineLabels[other] }}`,
                       })),
-                      ...(token.form
-                        ? [{ name: "form", label: gt`Show ${{ item: label }} as` }]
-                        : []),
                       ...(canHide
                         ? [
                             {
@@ -278,10 +274,6 @@ export function ThreadRowLayoutLanes(props: {
                     ]}
                     onAccessibilityAction={(action) => {
                       if (props.disabled || !found) return;
-                      if (action === "form") {
-                        props.onChooseForm(token);
-                        return;
-                      }
                       if (action === "earlier" || action === "later") {
                         edit((current) =>
                           moveSidebarRowToken(
@@ -304,9 +296,7 @@ export function ThreadRowLayoutLanes(props: {
                         );
                       }
                     }}
-                    onPress={
-                      token.form && !props.disabled ? () => props.onChooseForm(token) : undefined
-                    }
+                    onPress={() => props.onOpenItem(token)}
                     onDragStart={() => startDrag(token.key)}
                     onDragMove={(dx, dy) => moveDrag(token.key, dx, dy)}
                     onDragEnd={(dx, dy, cancelled) => endDrag(token.key, dx, dy, cancelled)}
@@ -357,14 +347,14 @@ function LaneChip(props: {
   readonly accessibilityValue: string;
   readonly accessibilityActions: ReadonlyArray<{ readonly name: string; readonly label: string }>;
   readonly onAccessibilityAction: (action: string) => void;
-  readonly onPress: (() => void) | undefined;
+  readonly onPress: () => void;
   readonly onDragStart: () => void;
   readonly onDragMove: (dx: number, dy: number) => void;
   readonly onDragEnd: (dx: number, dy: number, cancelled: boolean) => void;
   readonly children: ReactNode;
 }) {
   const { onView } = props;
-  const onTap = useEffectEvent(() => props.onPress?.());
+  const onTap = useEffectEvent(() => props.onPress());
   const onStart = useEffectEvent(() => props.onDragStart());
   const onMove = useEffectEvent((dx: number, dy: number) => props.onDragMove(dx, dy));
   const onEnd = useEffectEvent((dx: number, dy: number, cancelled: boolean) =>
@@ -383,7 +373,9 @@ function LaneChip(props: {
         .onFinalize((event, success) => onEnd(event.translationX, event.translationY, !success)),
       Gesture.Tap()
         .runOnJS(true)
-        .onEnd(() => onTap()),
+        .onEnd((_event, success) => {
+          if (success) onTap();
+        }),
     ),
   );
   return (
@@ -392,6 +384,8 @@ function LaneChip(props: {
         ref={onView}
         collapsable={false}
         accessible
+        accessibilityRole="button"
+        onAccessibilityTap={props.onPress}
         accessibilityLabel={props.accessibilityLabel}
         accessibilityValue={{ text: props.accessibilityValue }}
         accessibilityActions={props.accessibilityActions}

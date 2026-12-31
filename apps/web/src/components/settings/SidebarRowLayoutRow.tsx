@@ -66,6 +66,7 @@ import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import {
   DEFAULT_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_ITEMS,
+  SIDEBAR_ROW_ITEM_DESCRIPTIONS,
   type SidebarRowItemForm,
   type SidebarRowItemId,
   type SidebarRowLayout,
@@ -93,7 +94,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { Radio, RadioGroup } from "../ui/radio-group";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import {
   Dialog,
   DialogClose,
@@ -506,19 +507,20 @@ function DraggableChip(props: {
   dragging: boolean;
   onKeyMove: (key: string, event: ReactKeyboardEvent) => void;
 }) {
-  const gt = useGT();
+  const m = useMessages();
   const label = useItemLabel();
   const { attributes, listeners, setNodeRef } = useDraggable({ id: props.token.key });
   const name = label(props.token.id);
   const chip = (
-    <span
+    <button
+      type="button"
       ref={setNodeRef}
       {...attributes}
       {...listeners}
       onKeyDown={(event) => props.onKeyMove(props.token.key, event)}
       data-layout-key={props.token.key}
       data-layout-item-line={props.line}
-      aria-label={gt`Move ${{ item: name }}`}
+      aria-label={name}
       className={cn(
         "cursor-grab touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing",
         props.token.id === "spacer" && "min-w-16 flex-1",
@@ -526,16 +528,20 @@ function DraggableChip(props: {
       )}
     >
       <ItemChip token={props.token} joined={props.token.form !== null} />
-    </span>
+    </button>
   );
-  if (props.token.id === "spacer") return chip;
-  const tooltip = (
-    <Tooltip>
-      <TooltipTrigger render={chip} />
-      <TooltipPopup side="top">{name}</TooltipPopup>
-    </Tooltip>
+  const help = (
+    <Popover>
+      <PopoverTrigger render={chip} />
+      <PopoverPopup width="sm">
+        <PopoverTitle>{name}</PopoverTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {m(SIDEBAR_ROW_ITEM_DESCRIPTIONS[props.token.id])}
+        </p>
+      </PopoverPopup>
+    </Popover>
   );
-  if (props.token.form === null) return tooltip;
+  if (props.token.form === null) return help;
   return (
     <span
       className={cn(
@@ -543,7 +549,7 @@ function DraggableChip(props: {
         props.dragging && "opacity-40",
       )}
     >
-      {tooltip}
+      {help}
       <ItemFormMenu layout={props.layout} token={props.token} name={name} />
     </span>
   );

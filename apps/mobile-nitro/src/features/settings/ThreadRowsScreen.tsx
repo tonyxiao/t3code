@@ -14,6 +14,7 @@ import {
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
+  SIDEBAR_ROW_ITEM_DESCRIPTIONS,
   moveSidebarRowToken,
   resolveSidebarRowLayout,
   setSidebarRowLineKept,
@@ -44,6 +45,7 @@ import { threadListEnvironmentsAtom, workspaceConnections } from "../../state/th
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { alert } from "../../ui/uikit.ts";
 import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -284,7 +286,16 @@ export function ThreadRowsScreen() {
     token: SidebarRowToken,
     lineTokens: ReadonlyArray<SidebarRowToken>,
   ): MenuItem[] => {
-    const items: MenuItem[] = [];
+    const items: MenuItem[] = [
+      {
+        id: "about",
+        title: tokenShortLabel(token, m),
+        subtitle: m(SIDEBAR_ROW_ITEM_DESCRIPTIONS[token.id]),
+        systemImage: "info.circle",
+        group: "",
+        on: false,
+      },
+    ];
     const forms = sidebarRowItemForms(token.id);
     if (forms.length > 1) {
       for (const form of forms) {
@@ -332,6 +343,10 @@ export function ThreadRowsScreen() {
   };
 
   const handleChipAction = (line: SidebarRowLine, token: SidebarRowToken, actionId: string) => {
+    if (actionId === "about") {
+      alert(tokenShortLabel(token, m), m(SIDEBAR_ROW_ITEM_DESCRIPTIONS[token.id]));
+      return;
+    }
     if (actionId.startsWith("form:")) {
       const form = actionId.slice(5) as SidebarRowItemForm;
       edit((current) => setSidebarRowTokenForm(current, token.key, form));
@@ -470,9 +485,7 @@ export function ThreadRowsScreen() {
         <>
           <GroupedSection
             title={m(msg("Layout"))}
-            footer={m(
-              msg("Tap any item to move it between lines, reorder it, or change its style."),
-            )}
+            footer={m(msg("Tap an item to see what it shows and how to change it."))}
           >
             {LINES.map((line) => {
               const tokens = rowLayout[line];
@@ -542,6 +555,7 @@ export function ThreadRowsScreen() {
                           </Text>
                           <Icon name="chevron.up.chevron.down" size={10} color={theme.tertiary} />
                           <MenuOverlay
+                            accessibilityTitle={tokenShortLabel(token, m)}
                             items={chipMenuItems(line, token, tokens)}
                             onSelect={(id) => handleChipAction(line, token, id)}
                           />

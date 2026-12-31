@@ -11214,7 +11214,6 @@
   "52b80da5057a0ac8": "Ukryte",
   "0802d64f4f238b65": "Użyj strzałek, aby przenieść ten element: w lewo i w prawo w obrębie linii, w górę i w dół do innej linii.",
   "5e298163efa2b042": ["Upuszczono: ", ["item"], "."],
-  "cb332e8a6e430232": ["Przenieś: ", ["item"]],
   "195f45e34fcbb18e": "Tylko ikona",
   "410063bc7b926619": "Ikona i nazwa",
   "7d87cf28496f22d7": "Jedna linia",
@@ -13999,5 +13998,17 @@
   "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
   "cf50e05aabb4ec76": "Phrase",
   "ee7d0537150bcdeb": "Wake time",
-  "8835d6b30fe34786": "Interpreting…"
+  "8835d6b30fe34786": "Interpreting…",
+  "2f3847523043687c": "Nazwa wątku.",
+  "0c4f5811401b3465": "Ikona lub inicjały projektu.",
+  "b18cfa45804119fd": "Nazwa projektu, do którego należy ten wątek.",
+  "beb72e20b1d49cb9": "Komputer, na którym działa wątek.",
+  "4ecb0adac3c689e2": "Gałąź Git oraz, jeśli istnieje, drzewo robocze używane przez wątek.",
+  "34f4c104986592b6": "Terminale działające obecnie w tym wątku.",
+  "3a31c77013e73de0": "Powiązane pull requesty i ich stan.",
+  "dd85f2995a0fdbad": "Zgłoszenia powiązane z tym wątkiem.",
+  "4637d682756f5f5d": "Logo dostawcy AI obsługującego wątek.",
+  "1fca9167a17e08d6": "Podagenci pracujący obecnie w tym wątku.",
+  "dc6ef5d6f9d4d985": "Czas od ostatniej aktywności wątku lub jego bieżący stan, np. W trakcie lub Gotowe.",
+  "79d5d4a4883e4573": "Elastyczny odstęp, który rozsuwa elementy po obu stronach."
 }

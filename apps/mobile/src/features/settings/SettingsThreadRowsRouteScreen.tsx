@@ -11,6 +11,7 @@ import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/th
 import {
   MOBILE_DEFAULT_STORED_LAYOUT,
   SIDEBAR_ROW_ITEMS,
+  SIDEBAR_ROW_ITEM_DESCRIPTIONS,
   findSidebarRowToken,
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
@@ -231,7 +232,7 @@ export function SettingsThreadRowsRouteScreen() {
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const sampleChipContent = useSampleChipContent();
   const [dragging, setDragging] = useState(false);
-  const [formKey, setFormKey] = useState<string | null>(null);
+  const [itemKey, setItemKey] = useState<string | null>(null);
   const [several, setSeveral] = useState<boolean | null>(null);
   const [seed, setSeed] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -297,8 +298,8 @@ export function SettingsThreadRowsRouteScreen() {
     });
   };
   const sameHeight = layout.keepLines.length > 0;
-  const formItem = formKey ? findSidebarRowToken(layout, formKey) : null;
-  const formToken = formItem?.token;
+  const selectedItem = itemKey ? findSidebarRowToken(layout, itemKey) : null;
+  const selectedToken = selectedItem?.token;
   const setSameHeight = (value: boolean) =>
     edit((current) =>
       setSidebarRowLineKept(setSidebarRowLineKept(current, "middle", value), "bottom", value),
@@ -460,7 +461,7 @@ export function SettingsThreadRowsRouteScreen() {
               </Text>
             </Pressable>
           }
-          footer={gt`Touch and hold an item to drag it to another line, or to Hidden to hide it. Tap the title, Branch or Environment to change how it shows. A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.`}
+          footer={gt`Tap an item to learn what it shows. Touch and hold to drag it to another line, or to Hidden to hide it.`}
         >
           <ThreadRowLayoutLanes
             layout={layout}
@@ -468,7 +469,7 @@ export function SettingsThreadRowsRouteScreen() {
             edit={edit}
             sample={sampleChipContent}
             onDragActiveChange={setDragging}
-            onChooseForm={(token) => setFormKey(token.key)}
+            onOpenItem={(token) => setItemKey(token.key)}
           />
         </SettingsSection>
         <View className="gap-2">
@@ -553,27 +554,31 @@ export function SettingsThreadRowsRouteScreen() {
           ) : null}
         </SettingsSection>
       </ScreenScrollView>
-      {formToken?.form ? (
-        <ItemFormSheet
-          token={formToken}
-          form={formToken.form}
+      {selectedToken ? (
+        <RowItemSheet
+          token={selectedToken}
           content={sampleChipContent}
           disabled={!ready}
           onChoose={(form) =>
-            edit((current) => setSidebarRowTokenForm(current, formToken.key, form))
+            edit((current) => setSidebarRowTokenForm(current, selectedToken.key, form))
           }
           onHide={
             // Every row needs its title, so it cannot be hidden.
-            formItem?.line === "hidden" || formToken.id === "title"
+            selectedItem?.line === "hidden" || selectedToken.id === "title"
               ? null
               : () => {
                   edit((current) =>
-                    moveSidebarRowToken(current, formToken.key, "hidden", Number.POSITIVE_INFINITY),
+                    moveSidebarRowToken(
+                      current,
+                      selectedToken.key,
+                      "hidden",
+                      Number.POSITIVE_INFINITY,
+                    ),
                   );
-                  setFormKey(null);
+                  setItemKey(null);
                 }
           }
-          onClose={() => setFormKey(null)}
+          onClose={() => setItemKey(null)}
         />
       ) : null}
     </SettingsScreen>
@@ -583,10 +588,8 @@ export function SettingsThreadRowsRouteScreen() {
 // Icon only comes first, as it is the reason to open the sheet.
 const FORM_ORDER: ReadonlyArray<SidebarRowItemForm> = ["compact", "wide", "truncate", "wrap"];
 
-/** Icon only keeps a name, such as a computer's, off the thread list; Title can wrap or not. */
-function ItemFormSheet(props: {
+function RowItemSheet(props: {
   readonly token: SidebarRowToken;
-  readonly form: SidebarRowItemForm;
   readonly content: ThreadRowItemContent;
   readonly disabled: boolean;
   readonly onChoose: (form: SidebarRowItemForm) => void;
@@ -614,44 +617,49 @@ function ItemFormSheet(props: {
       SIDEBAR_ROW_ITEMS[0].label,
   );
   return (
-    <Sheet title={gt`Show ${{ item: name }} as`} onClose={props.onClose}>
+    <Sheet title={name} onClose={props.onClose}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-4 px-5 pt-2 pb-8"
       >
-        <View className="flex-row gap-2.5">
-          {forms.map((form) => (
-            <PictureChoice
-              key={form}
-              label={formLabel(form)}
-              picture={
-                <View className="h-16 items-center justify-center overflow-hidden rounded-xl bg-screen px-3">
-                  <View
-                    className={cn(
-                      "max-w-full flex-row items-center",
-                      props.token.id === "title" && "w-full",
-                    )}
-                  >
-                    {props.token.id === "title" ? (
-                      <View className="flex-1">
-                        {threadRowItemNode({ ...props.token, form }, props.content, m)}
-                      </View>
-                    ) : (
-                      threadRowItemNode({ ...props.token, form }, props.content, m)
-                    )}
+        <Text className="text-sm text-foreground-muted">
+          {m(SIDEBAR_ROW_ITEM_DESCRIPTIONS[props.token.id])}
+        </Text>
+        {forms.length > 0 ? (
+          <View className="flex-row gap-2.5">
+            {forms.map((form) => (
+              <PictureChoice
+                key={form}
+                label={formLabel(form)}
+                picture={
+                  <View className="h-16 items-center justify-center overflow-hidden rounded-xl bg-screen px-3">
+                    <View
+                      className={cn(
+                        "max-w-full flex-row items-center",
+                        props.token.id === "title" && "w-full",
+                      )}
+                    >
+                      {props.token.id === "title" ? (
+                        <View className="flex-1">
+                          {threadRowItemNode({ ...props.token, form }, props.content, m)}
+                        </View>
+                      ) : (
+                        threadRowItemNode({ ...props.token, form }, props.content, m)
+                      )}
+                    </View>
                   </View>
-                </View>
-              }
-              selected={props.form === form}
-              disabled={props.disabled}
-              onPress={() => props.onChoose(form)}
-            />
-          ))}
-        </View>
+                }
+                selected={props.token.form === form}
+                disabled={props.disabled}
+                onPress={() => props.onChoose(form)}
+              />
+            ))}
+          </View>
+        ) : null}
         {props.onHide ? (
           <View className="rounded-full bg-grouped-card">
             <Button
-              label={gt`Hide ${{ item: name }}`}
+              label={props.token.id === "spacer" ? gt`Remove spacer` : gt`Hide ${{ item: name }}`}
               tone="text"
               fullWidth
               disabled={props.disabled}

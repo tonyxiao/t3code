@@ -10593,7 +10593,6 @@
   "52b80da5057a0ac8": "Masqué",
   "0802d64f4f238b65": "Utilisez les flèches pour déplacer cet élément : gauche et droite dans sa ligne, haut et bas vers une autre ligne.",
   "5e298163efa2b042": [["item"], " déposé."],
-  "cb332e8a6e430232": ["Déplacer ", ["item"]],
   "195f45e34fcbb18e": "Icône seule",
   "410063bc7b926619": "Icône et nom",
   "7d87cf28496f22d7": "Une ligne",
@@ -13233,5 +13232,17 @@
   "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
   "cf50e05aabb4ec76": "Phrase",
   "ee7d0537150bcdeb": "Wake time",
-  "8835d6b30fe34786": "Interpreting…"
+  "8835d6b30fe34786": "Interpreting…",
+  "2f3847523043687c": "Le nom du fil.",
+  "0c4f5811401b3465": "L’icône ou les initiales du projet.",
+  "b18cfa45804119fd": "Le nom du projet auquel appartient ce fil.",
+  "beb72e20b1d49cb9": "La machine sur laquelle le fil s’exécute.",
+  "4ecb0adac3c689e2": "La branche Git et, le cas échéant, l’arbre de travail utilisé par ce fil.",
+  "34f4c104986592b6": "Les terminaux actuellement ouverts dans ce fil.",
+  "3a31c77013e73de0": "Les pull requests associées et leur état.",
+  "dd85f2995a0fdbad": "Les tickets associés à ce fil.",
+  "4637d682756f5f5d": "Le logo du fournisseur d’IA utilisé par ce fil.",
+  "1fca9167a17e08d6": "Les sous-agents qui travaillent actuellement dans ce fil.",
+  "dc6ef5d6f9d4d985": "Le temps écoulé depuis la dernière activité du fil, ou son état actuel, par exemple En cours ou Terminé.",
+  "79d5d4a4883e4573": "Un espace flexible qui sépare les éléments de part et d’autre."
 }

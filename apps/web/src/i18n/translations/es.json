@@ -10537,7 +10537,6 @@
   "52b80da5057a0ac8": "Oculto",
   "0802d64f4f238b65": "Usa las flechas para mover este elemento: izquierda y derecha dentro de su línea, arriba y abajo a otra línea.",
   "5e298163efa2b042": [["item"], " soltado."],
-  "cb332e8a6e430232": ["Mover ", ["item"]],
   "195f45e34fcbb18e": "Solo icono",
   "410063bc7b926619": "Icono y nombre",
   "7d87cf28496f22d7": "Una línea",
@@ -13174,5 +13173,17 @@
   "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
   "cf50e05aabb4ec76": "Phrase",
   "ee7d0537150bcdeb": "Wake time",
-  "8835d6b30fe34786": "Interpreting…"
+  "8835d6b30fe34786": "Interpreting…",
+  "2f3847523043687c": "El nombre del hilo.",
+  "0c4f5811401b3465": "El icono o las iniciales del proyecto.",
+  "b18cfa45804119fd": "El nombre del proyecto al que pertenece este hilo.",
+  "beb72e20b1d49cb9": "La máquina donde se ejecuta el hilo.",
+  "4ecb0adac3c689e2": "La rama de Git y, si existe, el árbol de trabajo que usa el hilo.",
+  "34f4c104986592b6": "Las terminales activas en este hilo.",
+  "3a31c77013e73de0": "Las solicitudes de incorporación vinculadas y su estado.",
+  "dd85f2995a0fdbad": "Las incidencias vinculadas a este hilo.",
+  "4637d682756f5f5d": "El logotipo del proveedor de IA que ejecuta el hilo.",
+  "1fca9167a17e08d6": "Los subagentes que trabajan en este hilo.",
+  "dc6ef5d6f9d4d985": "El tiempo desde la última actividad del hilo o su estado actual, como En curso o Listo.",
+  "79d5d4a4883e4573": "Un espacio flexible que separa los elementos a ambos lados."
 }

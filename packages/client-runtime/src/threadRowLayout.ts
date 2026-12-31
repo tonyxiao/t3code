@@ -44,6 +44,21 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
 ] as const satisfies ReadonlyArray<{ readonly id: SidebarRowItemId; readonly label: unknown }>;
 
+export const SIDEBAR_ROW_ITEM_DESCRIPTIONS = {
+  title: msg("The thread’s name."),
+  projectIcon: msg("The project’s icon or initials."),
+  projectName: msg("The name of the project this thread belongs to."),
+  environment: msg("The machine where the thread runs."),
+  branch: msg("The Git branch and, when present, the worktree this thread uses."),
+  terminals: msg("Terminals currently running in the thread."),
+  pullRequest: msg("The linked pull requests and their status."),
+  issues: msg("The issues linked to this thread."),
+  agents: msg("The logo of the AI provider running the thread."),
+  subagents: msg("Subagents currently working in the thread."),
+  time: msg("Time since the thread was active, or its current status, such as Working or Done."),
+  spacer: msg("Flexible space that pushes items on either side apart."),
+} satisfies Record<SidebarRowItemId, unknown>;
+
 /** The forms an item can take, in their default-first order; empty for items with one look. */
 export function sidebarRowItemForms(id: SidebarRowItemId): ReadonlyArray<SidebarRowItemForm> {
   return SIDEBAR_ROW_ITEM_FORMS[id] ?? [];

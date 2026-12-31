@@ -10006,7 +10006,6 @@
   "52b80da5057a0ac8": "Hidden",
   "0802d64f4f238b65": "Use the arrow keys to move this item: left and right within its line, up and down to another line.",
   "5e298163efa2b042": ["Dropped ", ["item"], "."],
-  "cb332e8a6e430232": ["Move ", ["item"]],
   "195f45e34fcbb18e": "Icon only",
   "410063bc7b926619": "Icon and name",
   "7d87cf28496f22d7": "One line",
@@ -12640,5 +12639,17 @@
   "7c1eb5fab0b5631b": "e.g. tomorrow at 9am",
   "cf50e05aabb4ec76": "Phrase",
   "ee7d0537150bcdeb": "Wake time",
-  "8835d6b30fe34786": "Interpreting…"
+  "8835d6b30fe34786": "Interpreting…",
+  "2f3847523043687c": "The thread’s name.",
+  "0c4f5811401b3465": "The project’s icon or initials.",
+  "b18cfa45804119fd": "The name of the project this thread belongs to.",
+  "beb72e20b1d49cb9": "The machine where the thread runs.",
+  "4ecb0adac3c689e2": "The Git branch and, when present, the worktree this thread uses.",
+  "34f4c104986592b6": "Terminals currently running in the thread.",
+  "3a31c77013e73de0": "The linked pull requests and their status.",
+  "dd85f2995a0fdbad": "The issues linked to this thread.",
+  "4637d682756f5f5d": "The logo of the AI provider running the thread.",
+  "1fca9167a17e08d6": "Subagents currently working in the thread.",
+  "dc6ef5d6f9d4d985": "Time since the thread was active, or its current status, such as Working or Done.",
+  "79d5d4a4883e4573": "Flexible space that pushes items on either side apart."
 }
