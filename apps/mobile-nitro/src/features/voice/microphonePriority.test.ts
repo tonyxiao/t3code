@@ -4,7 +4,7 @@ import {
   microphoneOrder,
   preferredMicrophoneInput,
   rememberMicrophones,
-} from "./microphonePriority.ts";
+} from "@t3tools/client-runtime/microphone-priority";
 
 describe("microphonePriority", () => {
   it("builds default orders for iOS (with CarPlay) and Android (without CarPlay)", () => {

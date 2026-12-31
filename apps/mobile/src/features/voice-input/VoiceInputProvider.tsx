@@ -17,7 +17,7 @@ import {
   microphoneOrder,
   preferredMicrophoneInput,
   rememberMicrophones,
-} from "../../lib/microphonePriority";
+} from "@t3tools/client-runtime/microphone-priority";
 import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
 import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";

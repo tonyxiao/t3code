@@ -28,7 +28,10 @@ import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
-import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
+import {
+  isMicrophoneKind,
+  type MicrophoneEntry,
+} from "@t3tools/client-runtime/microphone-priority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";

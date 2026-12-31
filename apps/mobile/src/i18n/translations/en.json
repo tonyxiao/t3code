@@ -7813,5 +7813,7 @@
   "dc6ef5d6f9d4d985": "Time since the thread was active, or its current status, such as Working or Done.",
   "79d5d4a4883e4573": "Flexible space that pushes items on either side apart.",
   "814457e623e69d60": "Tap an item to learn what it shows. Touch and hold to drag it to another line, or to Hidden to hide it.",
-  "580945a31cbf2978": "Tap an item to see what it shows and how to change it."
+  "580945a31cbf2978": "Tap an item to see what it shows and how to change it.",
+  "d0982a3191b63cf6": "Set as preferred microphone",
+  "2c58628d06a96a81": "Tap a microphone to make it your first choice."
 }

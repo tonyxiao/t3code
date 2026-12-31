@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
-import { Linking, Platform, useWindowDimensions, View } from "react-native";
+import { Linking, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,7 +19,8 @@ import {
   type MicrophoneEntry,
   type MicrophoneKind,
   microphoneEntryKey,
-} from "../../lib/microphonePriority";
+  moveMicrophoneEntry,
+} from "@t3tools/client-runtime/microphone-priority";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -414,13 +415,9 @@ export function SettingsVoiceAdvancedRouteScreen() {
   const move = (key: string, steps: number) => {
     void savePreferences({
       transform: (current) => {
-        const next = [...deviceMicrophoneOrder(current.microphones)];
-        const from = next.findIndex((entry) => microphoneEntryKey(entry) === key);
-        const to = Math.min(next.length - 1, Math.max(0, from + steps));
-        if (from === -1 || from === to) return {};
-        const [moved] = next.splice(from, 1);
-        next.splice(to, 0, moved!);
-        return { microphones: next };
+        const order = deviceMicrophoneOrder(current.microphones);
+        const next = moveMicrophoneEntry(order, key, steps);
+        return next === order ? {} : { microphones: next };
       },
     });
   };
@@ -468,6 +465,9 @@ export function SettingsVoiceAdvancedRouteScreen() {
               : gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it.`
           }
         >
+          <Text className="px-4 pt-3 pb-2 text-sm text-foreground-muted">
+            {gt`Tap a microphone to make it your first choice.`}
+          </Text>
           {entries.map((entry, index) => {
             const key = microphoneEntryKey(entry);
             const shift =
@@ -495,6 +495,7 @@ export function SettingsVoiceAdvancedRouteScreen() {
                   setDrops((count) => count + 1);
                   if (!cancelled) move(key, dropSteps(index, translation));
                 }}
+                onPrefer={() => move(key, -entries.length)}
                 onStep={(direction) => move(key, direction === "up" ? -1 : 1)}
                 onForget={isMicrophoneDevice(entry) ? () => forget(key) : undefined}
               />
@@ -518,6 +519,7 @@ function MicrophoneRow(props: {
   readonly onDragStart: () => void;
   readonly onDragMove: (translation: number) => void;
   readonly onDragEnd: (translation: number, cancelled: boolean) => void;
+  readonly onPrefer: () => void;
   readonly onStep: (direction: "up" | "down") => void;
   readonly onForget: (() => void) | undefined;
 }) {
@@ -540,8 +542,11 @@ function MicrophoneRow(props: {
   const row = (
     // Opaque so the swipe actions stay hidden until the row slides over them.
     <View className="flex-row items-center bg-grouped-card">
-      <View
+      <Pressable
         accessible
+        accessibilityRole="button"
+        accessibilityState={{ selected: props.position === 1 }}
+        onPress={props.reorderable && props.position > 1 ? props.onPrefer : undefined}
         accessibilityLabel={gt`${{ title }}, ${{ kind: m(kind.label) }}, ${{ position: props.position }} of ${{ count: props.count }}`}
         accessibilityActions={
           onForget
@@ -558,7 +563,7 @@ function MicrophoneRow(props: {
           label={title}
           description={isMicrophoneDevice(entry) ? m(kind.label) : m(kind.rowDescription)}
         />
-      </View>
+      </Pressable>
       {props.reorderable ? (
         <SettingsDragHandle
           title={title}

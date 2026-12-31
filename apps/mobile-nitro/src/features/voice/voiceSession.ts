@@ -31,7 +31,7 @@ import {
   microphoneOrder,
   preferredMicrophoneInput,
   rememberMicrophones,
-} from "./microphonePriority.ts";
+} from "@t3tools/client-runtime/microphone-priority";
 import { resolvePendingVoiceSend } from "./voiceInputPresentation.ts";
 
 const LEVEL_COUNT = 128;

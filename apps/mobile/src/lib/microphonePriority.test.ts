@@ -4,7 +4,7 @@ import {
   type MicrophoneEntry,
   microphoneOrder,
   preferredMicrophoneInput,
-} from "./microphonePriority";
+} from "@t3tools/client-runtime/microphone-priority";
 
 const iPhone = { uid: "Built-In Microphone", name: "iPhone Microphone", type: "MicrophoneBuiltIn" };
 const airPods = { uid: "airpods", name: "Julius’s AirPods Pro", type: "BluetoothHFP" };

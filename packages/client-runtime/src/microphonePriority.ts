@@ -97,6 +97,20 @@ export function rememberMicrophones(
   return next ?? order;
 }
 
+export function moveMicrophoneEntry(
+  order: ReadonlyArray<MicrophoneEntry>,
+  key: string,
+  steps: number,
+): ReadonlyArray<MicrophoneEntry> {
+  const from = order.findIndex((entry) => microphoneEntryKey(entry) === key);
+  const to = Math.min(order.length - 1, Math.max(0, from + steps));
+  if (from === -1 || from === to) return order;
+  const next = [...order];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+  return next;
+}
+
 /** The connected input of the first entry that has one, or null for the system default. */
 export function preferredMicrophoneInput<Input extends MicrophoneInput>(
   inputs: ReadonlyArray<Input>,

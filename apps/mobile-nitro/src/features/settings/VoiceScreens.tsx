@@ -89,8 +89,9 @@ import {
   type MicrophoneEntry,
   type MicrophoneKind,
   microphoneEntryKey,
+  moveMicrophoneEntry,
   rememberMicrophones,
-} from "../voice/microphonePriority.ts";
+} from "@t3tools/client-runtime/microphone-priority";
 import { deviceMicrophoneOrder, useLocalSpeechAvailable } from "../voice/voiceSession.ts";
 import {
   ActionRow,
@@ -370,6 +371,12 @@ function MicrophoneOrderRow(props: {
 
   const openActions = () => {
     const actions: Array<{ readonly title: string; readonly run: () => void }> = [];
+    if (canUp) {
+      actions.push({
+        title: m(msg("Set as preferred microphone")),
+        run: () => props.onMove(-props.count),
+      });
+    }
     if (canUp) actions.push({ title: m(msg("Move up")), run: () => props.onMove(-1) });
     if (canDown) actions.push({ title: m(msg("Move down")), run: () => props.onMove(1) });
     if (props.onForget) {
@@ -896,13 +903,9 @@ export function VoiceAdvancedScreen() {
   const entries = deviceMicrophoneOrder(preferences.microphones);
 
   const moveMicrophone = (key: string, steps: number) => {
-    const current = [...deviceMicrophoneOrder(readPreferences().microphones)];
-    const from = current.findIndex((entry) => microphoneEntryKey(entry) === key);
-    const to = Math.min(current.length - 1, Math.max(0, from + steps));
-    if (from === -1 || from === to) return;
-    const [moved] = current.splice(from, 1);
-    current.splice(to, 0, moved!);
-    void savePreferences({ microphones: current });
+    const order = deviceMicrophoneOrder(readPreferences().microphones);
+    const next = moveMicrophoneEntry(order, key, steps);
+    if (next !== order) void savePreferences({ microphones: next });
   };
 
   const forgetMicrophone = (key: string) => {
