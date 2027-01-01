@@ -55,9 +55,13 @@ Slash commands (such as `/compact` or `/context`) wait for the current turn to f
 
 TX Code V2 checks eligible replies in the background. If you ask for a fix and a local test and the agent stops after the fix, you can get one **Checking unfinished work** follow-up in the same thread. You can read the original reply immediately. Sending a new message, stopping the thread, or settling it cancels a pending follow-up.
 
-The check works across worker models. The server sends the current turn's user text, last reply, tool types and outcome counts, and whether a question is open to Claude Opus 5.5 or GPT-6.3 Astra. If one identifies an unfinished step, the other reviews the same evidence and proposal. Both must agree. These calls use your configured accounts and quota. Reviewers receive no tool arguments, tool results, or attachments. Text you type or the agent quotes in its reply can still contain private information.
+Each eligible turn gets at most one reviewer. GPT-6.3 Astra checks Claude replies. Claude Opus 5.5 checks GPT, Codex, and other models' replies. The server recognizes model names even through a proxy and uses the provider for unfamiliar names. If the selected reviewer is unavailable or disabled for the project, the original reply stands.
 
-The check skips plans, scheduled and delegated work, active goals, approval and secret requests, and turns with attachments. It cannot grant permissions or answer questions for you. If either model is disabled for the project or unavailable, the original reply stands.
+The reviewer uses your configured account and quota. It receives the current turn's user text, last reply, tool types and outcome counts, and whether a question is open. It receives no tool arguments, tool results, or attachments. Text you type or the agent quotes in its reply can still contain private information. The check skips plans, scheduled and delegated work, active goals, approval and secret requests, and turns with attachments.
+
+The reviewer must quote your request and identify a specific step that can be taken safely now. If the check continues the thread, the work log shows **Checking unfinished work** and the reviewer's name. The server sends a fixed reminder through the model's user-input channel. History identifies it as an agent-created system notification. It cannot grant permissions or answer questions for you.
+
+For decisions that leave the reply alone, check **Settings → Maintenance → Diagnostics**. In the server trace, look for `TurnReviewReactor.handle` entries with `reviewer`, `decision`, and `result`. The thread and run IDs identify the original turn.
 
 TX Code builds enable this by default. To change it, start the server with `T3CODE_TURN_REVIEW=off` to skip model calls or `T3CODE_TURN_REVIEW=observe` to record decisions without sending follow-ups. Use `T3CODE_TURN_REVIEW=continue` to enable follow-ups explicitly. Other builds default to off.
 

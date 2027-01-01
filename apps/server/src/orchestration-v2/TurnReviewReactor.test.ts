@@ -107,12 +107,12 @@ const setup = Effect.fn("TurnReviewTest.setup")(function* (
   return { reactor, engine, sink, threadId, run, now };
 });
 
-it.effect("only one system follow-up can win and reviewers get no tool content", () =>
+it.effect("only one system follow-up can win and the reviewer gets no tool content", () =>
   Effect.gen(function* () {
     const seen: Array<Parameters<TurnReviewer["Service"]["review"]>[0]> = [];
     const { reactor, engine, run, threadId } = yield* setup((evidence) => {
       seen.push(evidence);
-      return Effect.succeed("verify");
+      return Effect.succeed({ decision: "verify", reviewer: "claude-opus-5-5" } as const);
     });
     yield* reactor.handle(run);
     yield* reactor.handle(run);
@@ -127,7 +127,10 @@ it.effect("only one system follow-up can win and reviewers get no tool content",
     const { messages, runs } = yield* engine.getThreadRecords(threadId, ["runs", "messages"]);
     assert.lengthOf(runs, 2);
     const followUp = messages.find((message) => message.notification);
+    assert.equal(followUp?.role, "user");
     assert.equal(followUp?.createdBy, "agent");
+    assert.equal(followUp?.creationSource, "server");
+    assert.equal(followUp?.notification?.summary, "Checking unfinished work · Claude Opus 5.5");
     assert.equal(followUp?.notification?.source.kind, "system");
     assert.equal(followUp?.notification?.sourceRunId, run.id);
     assert.include(followUp?.text ?? "", "not a user reply or new permission");
@@ -145,7 +148,7 @@ it.effect.each([
     const { reactor, engine, run, threadId } = yield* setup(() =>
       Deferred.succeed(started, undefined).pipe(
         Effect.andThen(Deferred.await(release)),
-        Effect.as("verify" as const),
+        Effect.as({ decision: "verify", reviewer: "claude-opus-5-5" } as const),
       ),
     );
     const pending = yield* Effect.forkChild(reactor.handle(run));
@@ -173,7 +176,7 @@ it.effect.each([
     const { reactor, engine, threadId, run } = yield* setup(
       () => {
         calls++;
-        return Effect.succeed("finish");
+        return Effect.succeed({ decision: "finish", reviewer: "claude-opus-5-5" } as const);
       },
       mode,
       prompt,
@@ -189,7 +192,7 @@ it.effect("only reviews recent, complete runs that Stop can still protect", () =
     let calls = 0;
     const { reactor, run, now } = yield* setup(() => {
       calls++;
-      return Effect.succeed("stop");
+      return Effect.succeed({ decision: "stop", reviewer: "claude-opus-5-5" } as const);
     });
     yield* reactor.handle({ ...run, rootNodeId: null });
     yield* reactor.handle({ ...run, providerThreadId: null });
@@ -205,7 +208,7 @@ it.effect("an approval card excludes a turn even after the request was resolved"
     let calls = 0;
     const { reactor, sink, run, threadId, now } = yield* setup(() => {
       calls++;
-      return Effect.succeed("recover");
+      return Effect.succeed({ decision: "recover", reviewer: "claude-opus-5-5" } as const);
     });
     yield* sink.write({
       events: [

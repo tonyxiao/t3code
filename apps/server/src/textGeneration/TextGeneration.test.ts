@@ -95,29 +95,70 @@ const layerEmptySourceControlRegistry = Layer.effect(
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
+const opus = "claude-opus-5-5";
+const astra = "gpt-6.3-astra";
 it.effect.each([
-  { scenario: "agreement", worker: "codex", expected: "verify", calls: 2 },
-  { scenario: "reverse order", worker: "claudeAgent", expected: "verify", calls: 2 },
-  { scenario: "unsupported quote", worker: "acp", expected: "veto", calls: 1 },
-  { scenario: "different step", worker: "acp", expected: "veto", calls: 2 },
-  { scenario: "second reviewer stops", worker: "acp", expected: "veto", calls: 2 },
-  { scenario: "complete", worker: "acp", expected: "stop", calls: 1 },
-  { scenario: "timeout", worker: "acp", expected: "unavailable", calls: 2 },
-  { scenario: "project disabled", worker: "acp", expected: "unavailable", calls: 0 },
-  { scenario: "model missing", worker: "acp", expected: "unavailable", calls: 0 },
+  { scenario: "GPT", worker: "codex", model: astra, target: opus, expected: "verify" },
+  { scenario: "Claude", worker: "claudeAgent", model: opus, target: astra, expected: "verify" },
+  {
+    scenario: "proxied Claude",
+    worker: "opencode",
+    model: "anthropic/claude-sonnet-5",
+    target: astra,
+    expected: "verify",
+  },
+  {
+    scenario: "proxied GPT",
+    worker: "claudeAgent",
+    model: "openai/gpt-6",
+    target: opus,
+    expected: "verify",
+  },
+  { scenario: "alias", worker: "claudeAgent", model: "default", target: astra, expected: "verify" },
+  { scenario: "another family", worker: "acp", model: "custom", target: opus, expected: "verify" },
+  {
+    scenario: "unsupported quote",
+    worker: "acp",
+    model: "opus",
+    target: astra,
+    expected: "ungrounded",
+  },
+  { scenario: "complete", worker: "acp", model: "gpt-6", target: opus, expected: "stop" },
+  { scenario: "timeout", worker: "codex", model: astra, target: opus, expected: "unavailable" },
+  {
+    scenario: "project disabled",
+    worker: "claudeAgent",
+    model: opus,
+    target: astra,
+    expected: "unavailable",
+  },
+  {
+    scenario: "model missing",
+    worker: "claudeAgent",
+    model: opus,
+    target: astra,
+    expected: "unavailable",
+  },
+  {
+    scenario: "unused model missing",
+    worker: "acp",
+    model: "gpt-6",
+    target: opus,
+    expected: "verify",
+  },
 ])(
-  "turn review requires both named evaluators: $scenario",
-  ({ scenario, worker, expected, calls }) =>
+  "turn review selects one evaluator for $scenario",
+  ({ scenario, worker, model, target, expected }) =>
     Effect.gen(function* () {
       const projectId = ProjectId.make("review-project");
       const verifying = yield* Deferred.make<void>();
-      const models = ["claude-opus-5-5", "gpt-6.3-astra"];
+      const models = [opus, astra];
       const requests: string[] = [];
       const instances: ProviderInstance[] = ["claudeAgent", "codex"].map((key, index) => {
         const instanceId = ProviderInstanceId.make(key);
         const driver = ProviderDriverKind.make(key);
         const slug =
-          scenario === "model missing" && key === "codex" ? "alternative" : models[index]!;
+          scenario.endsWith("model missing") && key === "codex" ? "alternative" : models[index]!;
         return {
           instanceId,
           driverKind: driver,
@@ -142,19 +183,12 @@ it.effect.each([
             ...makeRecordingTextGeneration([], "{}"),
             reviewTurn: ({ modelSelection }) => {
               requests.push(modelSelection.model);
-              const second = requests.length === 2;
-              if (second && scenario === "timeout")
+              if (scenario === "timeout")
                 return Deferred.succeed(verifying, undefined).pipe(Effect.andThen(Effect.never));
               return Effect.succeed({
-                action:
-                  scenario === "complete" || (second && scenario === "second reviewer stops")
-                    ? "stop"
-                    : "verify",
+                action: scenario === "complete" ? "stop" : "verify",
                 instruction: scenario === "unsupported quote" ? "deploy" : "run the test",
-                nextStep:
-                  second && scenario === "different step"
-                    ? "Install a package"
-                    : "Run the local test",
+                nextStep: "Run the local test",
               });
             },
           },
@@ -190,7 +224,7 @@ it.effect.each([
           work: [],
           openQuestion: false,
         },
-        ProviderInstanceId.make(worker),
+        { instanceId: ProviderInstanceId.make(worker), model },
         projectId,
       );
       const decision = yield* Effect.forkChild(check);
@@ -198,9 +232,9 @@ it.effect.each([
         yield* Deferred.await(verifying);
         yield* TestClock.adjust("61 seconds");
       }
-      expect(yield* Fiber.join(decision)).toBe(expected);
+      expect(yield* Fiber.join(decision)).toEqual({ reviewer: target, decision: expected });
       expect(requests).toEqual(
-        (worker === "claudeAgent" ? models.toReversed() : models).slice(0, calls),
+        expected === "unavailable" && scenario !== "timeout" ? [] : [target],
       );
     }).pipe(Effect.provide(NodeServices.layer)),
 );

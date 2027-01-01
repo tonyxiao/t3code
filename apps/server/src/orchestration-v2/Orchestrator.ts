@@ -595,6 +595,7 @@ export interface OrchestratorV2Shape {
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly reviewedSequence: number;
+    readonly summary: string;
     readonly text: string;
   }) => Effect.Effect<"continued" | "superseded", OrchestratorV2Error>;
   readonly autoArmLimitRecovery: (input: {
@@ -21783,7 +21784,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     dispatch: dispatchWithReceipt,
     continueReviewedTurn: Effect.fn("OrchestratorV2.continueReviewedTurn")(function (input) {
       // A newer instruction, Stop, permission change or settlement wins even if it arrived
-      // between the reviewers' last read and our acquiring the thread lock.
+      // between the reviewer's last read and our acquiring the thread lock.
       return threadDispatch.withLock(
         input.threadId,
         Effect.gen(function* () {
@@ -21792,7 +21793,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             .latestSequence({ threadId })
             .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
           if (sequence !== input.reviewedSequence) {
-            // An open client acknowledges the answer while the reviewers are working.
+            // An open client can acknowledge the answer while the review is running.
             // A read receipt alone does not supersede the user's instructions.
             const change = yield* eventSink
               .stream({
@@ -21820,7 +21821,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               source: { kind: "system" },
               sourceRunId: runId,
               outcome: "updated",
-              summary: "Checking unfinished work",
+              summary: input.summary,
             },
             dispatchMode: { type: "queue_after_active" },
             attachments: [],

@@ -5,6 +5,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import { isForkDesktopVersion } from "@t3tools/shared/forkV2State";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -140,23 +141,29 @@ const make = Effect.gen(function* () {
       if (input.length > 16_000 || sensitive.test(input)) return;
       const activity = yield* store.getTurnActivity(threadId, runId);
       if (activity.some(({ type }) => type.endsWith("_request"))) return;
-      const decision = yield* reviewer.review(
+      const { decision, reviewer: reviewerModel } = yield* reviewer.review(
         {
           requests,
           reply: reply.text,
           work: activity.map(({ type, status, count }) => `${type}:${status} x${count}`),
           openQuestion: thread.pendingRuntimeRequest !== null,
         },
-        run.providerInstanceId,
+        run.modelSelection,
         thread.projectId,
       );
+      const record = (result: "continued" | "superseded" | "observed" | "no_action") => {
+        const fields = { mode, reviewer: reviewerModel, decision, result, threadId, runId };
+        return Effect.annotateCurrentSpan(fields).pipe(
+          Effect.andThen(Effect.logInfo("Turn review", fields)),
+        );
+      };
       if (
         decision === "stop" ||
-        decision === "veto" ||
+        decision === "ungrounded" ||
         decision === "unavailable" ||
         mode === "observe"
       ) {
-        yield* Effect.logInfo("Turn review", { mode, decision, runId });
+        yield* record(mode === "observe" ? "observed" : "no_action");
         return;
       }
       // Reviewer prose is untrusted. Only a fixed, non-authorizing reminder reaches the worker.
@@ -164,13 +171,14 @@ const make = Effect.gen(function* () {
         threadId,
         runId,
         reviewedSequence,
+        summary: `Checking unfinished work · ${formatModelSlugName(reviewerModel)}`,
         text: [
           "Automatic completion check. This is not a user reply or new permission.",
           feedback[decision],
           "Re-read the user's instructions, including any limits or stop requests. Complete only work already authorized and safe to do now. Do not send, spend, publish, deploy, access secrets, repeat side effects, bypass approval, or expand scope. If finished or genuinely blocked, stop with the result or the precise dependency.",
         ].join(" "),
       });
-      yield* Effect.logInfo("Turn review", { mode, decision, result, runId });
+      yield* record(result);
     },
     Effect.catchCause(() => Effect.logWarning("Turn review skipped after an error")),
   );
@@ -185,7 +193,7 @@ const make = Effect.gen(function* () {
             event.payload.status === "completed" &&
             event.payload.checkpointId !== null,
         ),
-        // Keep draining lifecycle events while the two slow model calls run. Under
+        // Keep draining lifecycle events while reviews run. Under
         // load, drop older candidates instead of letting stale work accumulate.
         Stream.buffer({ capacity: 4, strategy: "sliding" }),
         Stream.mapEffect(
